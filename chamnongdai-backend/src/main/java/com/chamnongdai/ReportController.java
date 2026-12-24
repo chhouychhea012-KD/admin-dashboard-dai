@@ -136,7 +136,11 @@ public class ReportController {
   @GetMapping("/dashboard/trend")
   public Object trend(
       @RequestParam(required = false) LocalDate startDate,
-      @RequestParam(required = false) LocalDate endDate) {
+      @RequestParam(required = false) LocalDate endDate,
+      @RequestParam(defaultValue = "month") String bucket) {
+    if (!Set.of("day", "month").contains(bucket)
+        || startDate != null && endDate != null && startDate.isAfter(endDate))
+      throw Problem.bad("INVALID_FILTER");
     String w =
         " where g.owner_id=? and not exists(select 1 from gift_reversals r where r.gift_id=g.id)";
     var args = new ArrayList<Object>();
@@ -149,8 +153,11 @@ public class ReportController {
       w += " and gift_date<=?";
       args.add(endDate);
     }
+    String pattern = bucket.equals("day") ? "YYYY-MM-DD" : "YYYY-MM";
     return s.db.queryForList(
-        "select to_char(gift_date,'YYYY-MM') as \"month\",currency,direction,sum(amount) amount from gifts g"
+        "select to_char(gift_date,'"
+            + pattern
+            + "') as \"month\",currency,direction,sum(amount) amount from gifts g"
             + w
             + " group by 1,2,3 order by 1",
         args.toArray());
