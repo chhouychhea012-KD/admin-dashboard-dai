@@ -36,7 +36,7 @@
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-border: var(--sidebar-border);
 
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-geist-sans), "Noto Sans Khmer", sans-serif;
   --font-mono: var(--font-geist-mono);
 
   /* Smallest UI text (badges, meta labels); keeps 11px as the readable floor */
@@ -396,3 +396,6 @@ main .data-table :where(td, th) {
 dialog::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
+
+
+html[lang="km"] body { line-height: 1.6; }

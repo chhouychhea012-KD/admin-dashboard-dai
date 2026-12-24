@@ -1,205 +1,72 @@
-# DropX Admin - Free Tailwind CSS & Next.js Admin Dashboard Website Template
+# ChamNongDai · ចំណងដៃ
 
-**A free admin dashboard template by [DataDropX](https://datadropx.net).**
+A private, bilingual wedding contribution ledger built on the DropX Admin layout. The frontend uses Next.js 16, React 19, TypeScript and Tailwind CSS. The API uses Java 21, Spring Boot, Spring Security, Spring Data JPA, PostgreSQL and Flyway.
 
-DropX Admin is a production-ready dashboard built with Next.js 16, React 19, TypeScript and Tailwind CSS v4. It ships with 8 dashboards, 9 complete apps, 18 authentication screens and 100+ UI components, all with light and dark mode.
+The application records actual gifts separately from reciprocal expectations. Each account owns its own contacts, ceremonies and ledger. Administrators manage accounts and system security activity without access to other users’ private ledgers.
 
-**Live demo:** [themewagon.github.io/dropx-admin](https://preview.themewagon.com/dropx-admin/)
+## Local Docker setup
 
-## Download
+1. Copy `.env.example` to `.env` and replace every password placeholder with a unique secret.
+2. Run `docker compose up --build`.
+3. Open [http://localhost:3000](http://localhost:3000) and sign in with the bootstrap account.
+4. Change the temporary password when prompted. Remove `APP_BOOTSTRAP_SECRET` and `APP_BOOTSTRAP_ADMIN_EMAIL` from the environment after provisioning.
 
-- **Download:** [Get it on ThemeWagon](https://themewagon.com/themes/dropx-admin/)
-- **Git:** `git clone https://github.com/themewagon/dropx-admin.git`
+The Compose ports bind to the loopback interface. Change `POSTGRES_PORT` or `BACKEND_PORT` if those ports are occupied. The frontend always reaches the backend through the internal Compose network.
 
-```bash
-yarn install
-yarn dev
+## Run without Compose
+
+Requirements include Node.js 20 or newer, Java 21, PostgreSQL 16 and Docker for integration tests. npm is the canonical frontend package manager.
+
+Start PostgreSQL, create a dedicated database and configure the backend environment.
+
+```powershell
+$env:SPRING_DATASOURCE_URL = "jdbc:postgresql://localhost:5432/chamnongdai"
+$env:SPRING_DATASOURCE_USERNAME = "chamnongdai"
+$env:SPRING_DATASOURCE_PASSWORD = "<database password>"
+$env:APP_BOOTSTRAP_ADMIN_EMAIL = "<initial admin email>"
+$env:APP_BOOTSTRAP_SECRET = "<unique temporary password, at least 12 characters>"
+cd chamnongdai-backend
+.\mvnw.cmd spring-boot:run
 ```
 
-![DropX Admin screenshot](public/screenshot.png)
-_(Screenshot placeholder: add `public/screenshot.png`.)_
+In a second terminal, from the repository root
 
----
-
-## Features
-
-### Dashboards (8)
-
-Default, Analytics, CRM, E-commerce, LMS, Project Management, SaaS and Support Desk.
-
-### Apps (9)
-
-| App          | Pages                                                                                                                                          |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| E-commerce   | Product list, product grid, product details, add product, orders, order details, customers, customer details, cart, checkout, billing, invoice |
-| Email        | Inbox, email detail, compose                                                                                                                   |
-| Events       | Event list, event detail, create event                                                                                                         |
-| E-learning   | Course, student overview, trainer profile                                                                                                      |
-| Social       | Feed, activity log, notifications, followers                                                                                                   |
-| Support Desk | Table view, card view, contacts, contact detail, ticket preview, quick links, reports                                                          |
-| Calendar     | Month view with event dialog                                                                                                                   |
-| Chat         | Conversations with search and filters                                                                                                          |
-| Kanban       | Task board                                                                                                                                     |
-
-### Pages
-
-- **Authentication (18):** login, register, forgot password, reset password, confirm mail and lock screen, each in Simple, Card and Split styles
-- **User:** profile and account settings
-- **Pricing (2), FAQ (3), Errors (404, 500)**
-- **Misc:** landing, starter, associations, invite people, privacy policy
-
-### Layout
-
-- Collapsible vertical sidebar with icon-only mode
-- Mobile and tablet drawer navigation
-- Header with search (`Ctrl` / `Cmd` + `K`), theme toggle, fullscreen and user menu
-- Light, dark and system themes
-
-### Components and modules
-
-- **UI components (30+):** accordion, alerts, avatars, badges, breadcrumbs, buttons, cards, carousel, collapse, cookie notice, count-up, dropdowns, list group, modals, navs and tabs, offcanvas, pagination, pictures and lightbox, placeholders, popovers, progress bars, scrollspy, search, sortable list, spinners, timeline, toasts, tooltips, tree view, typed text and video players
-- **Forms:** basic, advanced, floating labels, validation and a multi-step wizard
-- **Tables:** basic, advanced (sorting, search, pagination) and bulk select
-- **Charts:** Recharts with a theme-aware color palette
-- **Maps:** Leaflet with OpenStreetMap (no API key)
-- **Icons:** icon galleries built on Lucide
-- **Utilities:** background, borders, colors, display, flex, float, grid, sizing, spacing, typography and more
-
-### Developer experience
-
-- TypeScript strict mode and typed mock data in `data/`
-- One navigation config (`config/navigation.ts`) drives the sidebar, breadcrumbs and sitemap
-- Shared design tokens for color, radius, shadow and type in `app/globals.css`
-- Accessible by default: visible focus rings, labelled controls and reduced-motion support
-- SEO ready: per-page titles, Open Graph image, `robots.txt` and `sitemap.xml`
-
-## Tech stack
-
-| Layer     | Library                                                   | Version |
-| --------- | --------------------------------------------------------- | ------- |
-| Framework | [Next.js](https://nextjs.org) (App Router)                | 16.4.5  |
-| UI        | [React](https://react.dev)                                | 19.2.8  |
-| Language  | [TypeScript](https://www.typescriptlang.org)              | 5.9     |
-| Styling   | [Tailwind CSS](https://tailwindcss.com)                   | 4.3     |
-| State     | [Redux Toolkit](https://redux-toolkit.js.org)             | 2.12    |
-| Charts    | [Recharts](https://recharts.org)                          | 3.10    |
-| Maps      | [Leaflet](https://leafletjs.com)                          | 1.9.4   |
-| Icons     | [Lucide](https://lucide.dev)                              | 1.28    |
-| Theming   | [next-themes](https://github.com/pacocoursey/next-themes) | 0.4.6   |
-| Toasts    | [Sonner](https://sonner.emilkowal.ski)                    | 2.0     |
-
-## Requirements
-
-- Node.js 20 or newer
-- Yarn 1.x (or npm / pnpm)
-
-## Getting started
-
-```bash
-git clone https://github.com/themewagon/dropx-admin.git
-cd dropx-admin
-yarn install
-yarn dev
+```powershell
+npm ci
+$env:NEXT_SERVER_API_BASE_URL = "http://127.0.0.1:8080"
+npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The root route redirects to `/dashboard`.
+On macOS or Linux use `bash ./mvnw spring-boot:run` from the backend directory and export the same environment variables. Bootstrap runs only when the users table is empty. Remove its secret after provisioning.
 
-### Scripts
+PDF export requires a Chromium or Chrome executable. Set `APP_CHROMIUM_PATH` to its absolute path. The backend embeds licensed Noto Sans Khmer fonts in the print document. The container includes Chromium. Keep the browser sandbox enabled on hosts that support it. The container uses `APP_CHROMIUM_NO_SANDBOX=true` for its restricted non-root runtime, with escaped content, a restrictive document policy and network resolution disabled. Review container isolation before production deployment.
 
-| Command          | What it does                       |
-| ---------------- | ---------------------------------- |
-| `yarn dev`       | Start the development server       |
-| `yarn build`     | Create a production build          |
-| `yarn start`     | Serve the production build         |
-| `yarn lint`      | Run ESLint                         |
-| `yarn typecheck` | Run the TypeScript compiler checks |
-| `yarn format`    | Format the code with Prettier      |
+## Verification
 
-## Build and deploy
-
-```bash
-yarn build
-yarn start
+```powershell
+npm run lint
+npm run typecheck
+npm run test:unit
+npm run build
+cd chamnongdai-backend
+.\mvnw.cmd verify
+.\mvnw.cmd spotless:check
 ```
 
-### Deploy to Vercel
+The backend integration suite starts PostgreSQL through Testcontainers. Docker Engine 29 installations that reject the default Docker API version can run Maven with `JAVA_TOOL_OPTIONS=-Dapi.version=1.44`. Set `CND_TEST_CHROMIUM` to a local Chrome or Chromium executable to include the Khmer PDF integration test.
 
-1. Push the project to a GitHub repository.
-2. Import it at [vercel.com/new](https://vercel.com/new). Vercel detects Next.js automatically.
-3. Update `url` in `config/site.ts` to your live domain so Open Graph links and the sitemap point to it.
+Playwright tests require a separate, disposable local deployment and a provisioned administrator. Set `CND_E2E_ALLOW=1`, `CND_E2E_ADMIN_EMAIL` and `CND_E2E_ADMIN_PASSWORD`, then run `npm run test:e2e`. Set `CND_E2E_BOOTSTRAP_PASSWORD` only when the administrator still has its initial password. Set `CND_CHROME_PATH` to use an installed Chrome executable or install Playwright Chromium with `npx playwright install chromium`. The tests create synthetic accounts and records. Never point them at production. Set `CND_CAPTURE=1` to capture the dashboard screenshots into `docs/screenshots`.
 
-The template has no environment variables or backend, so no extra setup is needed. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for other hosts.
+See [the API contract](docs/openapi.json), [architecture and business rules](docs/architecture.md), and [release checklist](docs/release-checklist.md).
 
-## Folder structure
+## Security and operations
 
-```
-app/
-  (admin)/          Admin area: dashboards, apps, pages, components, modules, utilities
-  (auth)/           Authentication screens
-  globals.css       Theme tokens (colors, radius, shadows, chart palette)
-  layout.tsx        Root layout and site metadata
-components/
-  layout/           Sidebar, header, user menu, breadcrumb, footer
-  ui/               Reusable primitives (Button, Card, Input, Select, Table styles...)
-config/
-  navigation.ts     Sidebar menu, single source of truth for routes
-  site.ts           Site name, URL, author and demo user
-data/               Typed mock data (CRM, e-commerce, LMS)
-lib/                Helpers (cn, formatters, chart theme)
-public/brand/       DataDropX logo files
-store/              Redux store and slices
-types/              Shared TypeScript types
-```
+The browser uses same-origin API requests with an HttpOnly session cookie and CSRF tokens. Sessions expire after 30 minutes of inactivity and eight hours absolutely. Account changes revoke existing sessions. Passwords use BCrypt and initial passwords require replacement. Private API responses are not cacheable.
 
-## Customization
+For production, terminate TLS at a trusted reverse proxy, set `APP_SECURE_COOKIE=true` and set `APP_ALLOWED_ORIGINS` to the exact public origin. Keep PostgreSQL and the backend private. Configure the frontend’s `NEXT_SERVER_API_BASE_URL` at build time and runtime. Restrict forwarded headers to the trusted proxy. Store secrets in a secret manager and remove bootstrap credentials after provisioning.
 
-### Theme and colors
+Back up PostgreSQL daily with an encrypted, access-controlled destination. Test restores in an isolated database and reconcile counts and currency totals before release. The included backup script requires the `age` CLI and a configured recipient. See the release checklist for deployment and restore steps.
 
-All colors are CSS variables in `app/globals.css`. Edit `:root` for light mode and `.dark` for dark mode. The primary color is set in the `@theme` block (`--color-primary`), and chart colors use `--chart-1` to `--chart-7`.
+## Attribution
 
-### Logo
-
-Replace the files in `public/brand/` and update `components/ui/logo.tsx`. The favicon, Apple icon and Open Graph image are `app/favicon.ico`, `app/icon.png`, `app/apple-icon.png` and `app/opengraph-image.png`.
-
-### Navigation
-
-Add, remove or reorder menu items in `config/navigation.ts`. Each item takes a `title`, `href`, optional Lucide `icon` and optional `children`.
-
-### Site details
-
-Set the name, description, live URL and demo user in `config/site.ts`.
-
-More detail in [docs/CUSTOMIZATION.md](docs/CUSTOMIZATION.md).
-
-## Browser support
-
-Latest two versions of Chrome, Edge, Firefox and Safari (desktop and mobile).
-
-## Credits
-
-DropX Admin is built on these open-source projects:
-
-- [Next.js](https://github.com/vercel/next.js), [React](https://github.com/facebook/react), [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss), [Redux Toolkit](https://github.com/reduxjs/redux-toolkit), [React Redux](https://github.com/reduxjs/react-redux), [Recharts](https://github.com/recharts/recharts), [next-themes](https://github.com/pacocoursey/next-themes), [Sonner](https://github.com/emilkowalski/sonner), [clsx](https://github.com/lukeed/clsx) and [tailwind-merge](https://github.com/dcastil/tailwind-merge) (MIT)
-- [Lucide](https://github.com/lucide-icons/lucide) icons (ISC)
-- [Leaflet](https://github.com/Leaflet/Leaflet) (BSD-2-Clause); map tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
-- [class-variance-authority](https://github.com/joe-bell/cva) (Apache-2.0)
-- [Geist](https://vercel.com/font) font by Vercel (SIL Open Font License 1.1)
-- Sample video "Big Buck Bunny" © Blender Foundation (CC BY 3.0); sample audio "SoundHelix Song 1" by T. Schürger
-- Demo avatars and brand assets are original work by DataDropX
-
-## License
-
-Free for personal and commercial use under the [DropX Admin License](LICENSE) (based on MIT):
-
-1. Keep the "Designed & developed by DataDropX" footer credit and its link to [datadropx.net](https://datadropx.net) visible.
-2. You may redistribute DropX Admin, original or modified, free of charge, including on template marketplaces, as long as the credit stays and DataDropX is named as the original author.
-3. Do not sell DropX Admin itself as a paid template, theme or UI kit. Selling the websites and apps you build with it is fine.
-
-## Author
-
-**DataDropX** · Distributed by <a href="https://themewagon.com" target="_blank" rel="noopener noreferrer">ThemeWagon</a>
-
-- Website: [datadropx.net](https://datadropx.net)
-- Email: [hello@datadropx.net](mailto:hello@datadropx.net)
-
-If DropX Admin helps you, a star on GitHub is appreciated.
+Designed & developed by [DataDropX](https://datadropx.net). The original DropX Admin license and visible footer credit are retained.
