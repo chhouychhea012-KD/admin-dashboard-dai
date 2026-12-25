@@ -167,6 +167,13 @@ public class SecurityConfig {
                     .hasAuthority("REPORT_EXPORT")
                     .requestMatchers(HttpMethod.GET, "/api/v1/reports/preview")
                     .hasAuthority("REPORT_READ")
+                    .requestMatchers(HttpMethod.GET, "/api/v1/lookup/**")
+                    .hasAnyAuthority(
+                        "CONTACT_READ",
+                        "CEREMONY_READ",
+                        "LEDGER_WRITE",
+                        "LEDGER_REVERSE",
+                        "REPORT_READ")
                     .requestMatchers(
                         HttpMethod.GET,
                         "/api/v1/dashboard/**",

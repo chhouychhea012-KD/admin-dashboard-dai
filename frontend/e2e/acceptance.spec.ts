@@ -407,9 +407,11 @@ test("directory and profile editors use dialogs", async ({ request, page }, info
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Account details" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Preferences" })).toBeVisible();
-  const accountCard = page.getByRole("heading", { name: "Account details" })
+  const accountCard = page
+    .getByRole("heading", { name: "Account details" })
     .locator("xpath=ancestor::div[contains(@class, 'shadow-card')][1]");
-  const preferencesCard = page.getByRole("heading", { name: "Preferences" })
+  const preferencesCard = page
+    .getByRole("heading", { name: "Preferences" })
     .locator("xpath=ancestor::div[contains(@class, 'shadow-card')][1]");
   const accountBox = await accountCard.boundingBox();
   const preferencesBox = await preferencesCard.boundingBox();
@@ -425,6 +427,33 @@ test("directory and profile editors use dialogs", async ({ request, page }, info
   await profile.getByRole("button", { name: "Cancel" }).click();
   await expect(profile).toBeHidden();
 });
+test("person edits confirm matching records", async ({ request, page }) => {
+  const user = await provision(request);
+  await signIn(page, user);
+  await page.goto("/people");
+  for (const name of ["First contact", "Second contact"]) {
+    await page.getByRole("button", { name: "Add Person", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Add Person" });
+    await dialog.getByLabel("Full name", { exact: true }).fill(name);
+    await dialog.getByLabel("Village", { exact: true }).fill("Same village");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await page
+    .getByRole("row")
+    .filter({ hasText: "Second contact" })
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
+  const edit = page.getByRole("dialog", { name: "Edit person" });
+  await edit.getByLabel("Full name", { exact: true }).fill("First contact");
+  await edit.getByRole("button", { name: "Save", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Confirm duplicate" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Confirm duplicate" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByRole("row").filter({ hasText: "First contact" })).toHaveCount(2);
+});
+
 test("reports, responsive navigation, and theme", async ({ request, page }, info) => {
   const user = await provision(request);
   await signIn(page, user);

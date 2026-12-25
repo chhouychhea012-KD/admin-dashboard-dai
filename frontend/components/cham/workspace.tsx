@@ -629,12 +629,7 @@ function ListView({
         )}
       </Panel>
       {createOpen && canCreate && (
-        <Dialog
-          wide
-          title={t(add!)}
-          closeLabel={t("Close")}
-          onClose={closeCreate}
-        >
+        <Dialog wide title={t(add!)} closeLabel={t("Close")} onClose={closeCreate}>
           {entity === "gifts" ? (
             <GiftForm
               onSaved={created}
@@ -651,6 +646,7 @@ function ListView({
 }
 function DetailView({ entity, id }: { entity: string; id: string }) {
   const { t, session } = useLocale();
+  const router = useRouter();
   const can = (permission: string) => !!session?.permissions.includes(permission);
   const { data, error, loading, refresh } = useResource<Row>("/" + entity + "/" + id);
   const [mode, setMode] = useState("");
@@ -672,6 +668,8 @@ function DetailView({ entity, id }: { entity: string; id: string }) {
         await send("/obligations/" + id + "/waive", { reason, version: data.version });
       toast.success(t("Saved"));
       setMode("");
+      setReason("");
+      context.refresh();
       refresh();
     } catch (e) {
       setFailure(e instanceof ApiError ? e : new ApiError(0, "REQUEST_FAILED"));
@@ -808,9 +806,11 @@ function DetailView({ entity, id }: { entity: string; id: string }) {
                   original={data}
                   onCancel={() => setMode("")}
                   obligation={data.purpose === "RETURN_GIFT" ? context.data?.obligation : undefined}
-                  onSaved={() => {
+                  onSaved={(replacement) => {
                     setMode("");
+                    context.refresh();
                     refresh();
+                    if (replacement.id) router.push("/gifts/" + replacement.id);
                   }}
                 />
               </Dialog>

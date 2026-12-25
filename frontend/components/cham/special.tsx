@@ -218,7 +218,13 @@ export function ReportsView() {
                 />
               )}
               {type === "PERSON" && (
-                <DirectorySelect entity="people" value={person} onChange={setPerson} required />
+                <DirectorySelect
+                  entity="people"
+                  value={person}
+                  onChange={setPerson}
+                  required
+                  lookup
+                />
               )}
               {type === "CEREMONY" && (
                 <DirectorySelect
@@ -226,6 +232,7 @@ export function ReportsView() {
                   value={ceremony}
                   onChange={setCeremony}
                   required
+                  lookup
                 />
               )}
             </div>
