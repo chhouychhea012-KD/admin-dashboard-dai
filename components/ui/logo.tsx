@@ -1,5 +1,6 @@
-import { Gift } from "lucide-react";
+import Image from "next/image";
 import { cn } from "@/lib/utils";
+
 export function LogoMark({
   className,
   showWordmark = true,
@@ -7,17 +8,37 @@ export function LogoMark({
   className?: string;
   showWordmark?: boolean;
 }) {
+  if (!showWordmark) {
+    return (
+      <Image
+        src="/brand/logo-icon.png"
+        alt="ChamNongDai"
+        width={128}
+        height={128}
+        className={cn("size-9 shrink-0 object-contain", className)}
+        priority
+      />
+    );
+  }
+
   return (
-    <div className={cn("flex items-center gap-2.5", className)}>
-      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
-        <Gift className="size-5" />
-      </span>
-      {showWordmark && (
-        <div className="min-w-0">
-          <p className="truncate text-[15px] font-bold leading-none">ChamNongDai</p>
-          <p className="mt-1 text-xs text-muted-foreground">ចំណងដៃ</p>
-        </div>
-      )}
-    </div>
+    <span className={cn("block w-[200px] max-w-full", className)}>
+      <Image
+        src="/brand/logo-display.png"
+        alt="ChamNongDai · ចំណងដៃ"
+        width={2032}
+        height={488}
+        className="block h-auto w-full dark:hidden"
+        priority
+      />
+      <Image
+        src="/brand/logo-display-dark.png"
+        alt="ChamNongDai · ចំណងដៃ"
+        width={2032}
+        height={488}
+        className="hidden h-auto w-full dark:block"
+        priority
+      />
+    </span>
   );
 }

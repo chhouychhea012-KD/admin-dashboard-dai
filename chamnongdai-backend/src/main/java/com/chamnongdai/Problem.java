@@ -23,4 +23,8 @@ public class Problem extends RuntimeException {
   public static Problem conflict(String code) {
     return new Problem(HttpStatus.CONFLICT, code);
   }
+
+  public static Problem forbidden() {
+    return new Problem(HttpStatus.FORBIDDEN, "FORBIDDEN");
+  }
 }

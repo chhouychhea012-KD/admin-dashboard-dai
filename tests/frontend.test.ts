@@ -6,6 +6,8 @@ import { km } from "../lib/cham/i18n";
 
 test("return paths stay within the application", () => {
   assert.equal(safeReturnPath("/gifts/123?from=search"), "/gifts/123?from=search");
+  assert.equal(safeReturnPath("/calendar?notice=123"), "/calendar?notice=123");
+  assert.equal(safeReturnPath("/record-review"), "/record-review");
   for (const path of [
     null,
     "https://example.com",

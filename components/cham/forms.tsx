@@ -1,16 +1,24 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { useLocale } from "./locale";
 import { useResource } from "./use-resource";
 import { ErrorNotice, Confirm } from "./shared";
-import { Input, Field } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { send, ApiError, businessDate, type Row, type Page } from "@/lib/cham/api";
+import type { Role } from "./roles-view";
+import { FormActions } from "./form-actions";
 
-type Props = { entity: string; initial?: Row; onSaved?: (row?: Row) => void };
+type Props = {
+  entity: string;
+  initial?: Row;
+  onSaved?: (row?: Row) => void;
+  onCancel?: () => void;
+};
 const personFields = [
   ["fullName", "Full name", true],
   ["alternateName", "Alternate name"],
@@ -36,30 +44,32 @@ export function SelectField({
   onChange,
   options,
   required = false,
+  disabled = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: [string, string][];
   required?: boolean;
+  disabled?: boolean;
 }) {
   const { t } = useLocale();
+  const id = useId();
   return (
-    <Field label={label} id={"select-" + label.replace(/\s/g, "-")}>
-      <select
-        id={"select-" + label.replace(/\s/g, "-")}
-        className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        required={required}
-      >
-        {options.map(([k, v]) => (
-          <option key={k} value={k}>
-            {t(v)}
-          </option>
-        ))}
-      </select>
-    </Field>
+    <Select
+      id={id}
+      label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      required={required}
+      disabled={disabled}
+    >
+      {options.map(([k, v]) => (
+        <option key={k} value={k}>
+          {t(v)}
+        </option>
+      ))}
+    </Select>
   );
 }
 export function DirectorySelect({
@@ -103,11 +113,12 @@ export function DirectorySelect({
         ]}
       />
       <ErrorNotice error={rows.error} retry={rows.refresh} />
+      {value && <ErrorNotice error={current.error} retry={current.refresh} />}
     </div>
   );
 }
-export function EntityForm({ entity, initial, onSaved }: Props) {
-  const { t } = useLocale();
+export function EntityForm({ entity, initial, onSaved, onCancel }: Props) {
+  const { t, session } = useLocale();
   const router = useRouter();
   const fields =
     entity === "people"
@@ -135,21 +146,21 @@ export function EntityForm({ entity, initial, onSaved }: Props) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [password, setPassword] = useState("");
-  const [reauth, setReauth] = useState(false);
   const [secret, setSecret] = useState("");
   const matches = useResource<Page>(
     entity === "people" && confirm
       ? "/people?size=100&q=" + encodeURIComponent(values.fullName || "")
       : null,
   );
+  const roles = useResource<Role[]>(entity === "users" ? "/role-options" : null);
   function change(k: string, v: string) {
     setValues((old) => ({ ...old, [k]: v }));
   }
-  async function save(duplicate = false) {
+  async function save(duplicate = false, authorized = false) {
     setBusy(true);
     setError(null);
     try {
-      if (entity === "users" && (initial || values.role === "ADMIN") && !reauth) {
+      if (entity === "users" && (initial || values.role !== "USER") && !authorized) {
         setConfirm(true);
         return;
       }
@@ -203,10 +214,10 @@ export function EntityForm({ entity, initial, onSaved }: Props) {
     setBusy(true);
     try {
       await send("/auth/reauthenticate", { password });
-      setReauth(true);
       setPassword("");
       setConfirm(false);
       setError(null);
+      await save(false, true);
     } catch (e) {
       setError(e instanceof ApiError ? e : new ApiError(0, "REQUEST_FAILED"));
     } finally {
@@ -259,12 +270,18 @@ export function EntityForm({ entity, initial, onSaved }: Props) {
               <SelectField
                 label={t("Role")}
                 value={values.role}
+                disabled={!!initial && !session?.permissions.includes("ROLE_ASSIGN")}
                 onChange={(v) => change("role", v)}
-                options={[
-                  ["USER", "User"],
-                  ["ADMIN", "Admin"],
-                ]}
+                options={(roles.data || [])
+                  .filter(
+                    (r) =>
+                      session?.permissions.includes("ROLE_ASSIGN") ||
+                      r.role === values.role ||
+                      r.role === "USER",
+                  )
+                  .map((r) => [r.role, r.name])}
               />
+              <ErrorNotice error={roles.error} retry={roles.refresh} />
               <SelectField
                 label={t("Language")}
                 value={values.locale}
@@ -279,6 +296,7 @@ export function EntityForm({ entity, initial, onSaved }: Props) {
                   <SelectField
                     label={t("Status")}
                     value={values.active}
+                    disabled={!session?.permissions.includes("USER_DISABLE")}
                     onChange={(v) => change("active", v)}
                     options={[
                       ["true", "Active"],
@@ -287,6 +305,8 @@ export function EntityForm({ entity, initial, onSaved }: Props) {
                   />
                   <Input
                     label={t("Reason")}
+                    required
+                    maxLength={500}
                     value={values.reason}
                     onChange={(e) => change("reason", e.target.value)}
                   />
@@ -296,7 +316,7 @@ export function EntityForm({ entity, initial, onSaved }: Props) {
           )}
         </div>
         <ErrorNotice error={error} />
-        <Button isLoading={busy}>{t("Save")}</Button>
+        <FormActions busy={busy} onCancel={onCancel} />
       </form>
       {confirm && (
         <Dialog
@@ -378,10 +398,14 @@ export function GiftForm({
   obligation,
   original,
   onSaved,
+  onCancel,
+  initialDirection = "GIVEN",
 }: {
   obligation?: Row;
   original?: Row;
-  onSaved?: () => void;
+  onSaved?: (row: Row, keepOpen?: boolean) => void;
+  onCancel?: () => void;
+  initialDirection?: "GIVEN" | "RECEIVED";
 }) {
   const { t, session } = useLocale();
   const router = useRouter();
@@ -392,7 +416,7 @@ export function GiftForm({
         ? obligation.kind === "PAYABLE"
           ? "RETURN_GIVEN"
           : "RETURN_RECEIVED"
-        : original?.direction || "GIVEN",
+        : original?.direction || initialDirection,
     ),
   );
   const [currency, setCurrency] = useState(
@@ -408,6 +432,7 @@ export function GiftForm({
   const [ceremony, setCeremony] = useState(String(original?.ceremony_id || ""));
   const [method, setMethod] = useState(String(original?.payment_method || ""));
   const [note, setNote] = useState(String(original?.note || ""));
+  const [paperReference, setPaperReference] = useState(String(original?.paper_reference || ""));
   const [reason, setReason] = useState("");
   const [q, setQ] = useState("");
   const [obligationQuery, setObligationQuery] = useState("");
@@ -427,7 +452,15 @@ export function GiftForm({
           encodeURIComponent(obligationQuery)
       : null,
   );
-  const selected = obligation || obligations.data?.items.find((o) => String(o.id) === obligationId);
+  const selectedObligation = useResource<Row>(
+    !obligation && direction.startsWith("RETURN") && obligationId
+      ? "/obligations/" + obligationId
+      : null,
+  );
+  const obligationItems = [...(obligations.data?.items || [])];
+  if (selectedObligation.data && !obligationItems.some((o) => o.id === selectedObligation.data?.id))
+    obligationItems.unshift(selectedObligation.data);
+  const selected = obligation || selectedObligation.data;
   async function save(another = false, flags: { duplicate?: boolean; date?: boolean } = {}) {
     setBusy(true);
     setError(null);
@@ -441,6 +474,7 @@ export function GiftForm({
           ceremonyId: ceremony || null,
           paymentMethod: method || null,
           note,
+          paperReference: paperReference.trim() || null,
           version: selected.version,
           confirmDateMismatch: !!flags.date,
         };
@@ -463,6 +497,7 @@ export function GiftForm({
           expectReturn: expect,
           paymentMethod: method || null,
           note,
+          paperReference: paperReference.trim() || null,
           confirmDuplicate: !!flags.duplicate,
           confirmDateMismatch: !!flags.date,
         };
@@ -483,13 +518,15 @@ export function GiftForm({
             : ""),
       );
       setKey(crypto.randomUUID());
-      if (onSaved) onSaved();
-      else if (another) {
+      if (another) {
+        onSaved?.(result, true);
         setAmount("");
         setNote("");
+        setPaperReference("");
         setPersonId("");
         setObligationId("");
-      } else {
+      } else if (onSaved) onSaved(result);
+      else {
         router.push("/gifts/" + result.id);
         router.refresh();
       }
@@ -525,8 +562,12 @@ export function GiftForm({
             options={[
               ["GIVEN", "I gave"],
               ["RECEIVED", "I received"],
-              ["RETURN_GIVEN", "I am returning"],
-              ["RETURN_RECEIVED", "I received a return"],
+              ...(!original
+                ? ([
+                    ["RETURN_GIVEN", "I am returning"],
+                    ["RETURN_RECEIVED", "I received a return"],
+                  ] as [string, string][])
+                : []),
             ]}
           />
         )}
@@ -545,7 +586,7 @@ export function GiftForm({
                 onChange={setObligationId}
                 options={[
                   ["", "Select"],
-                  ...(obligations.data?.items || []).map(
+                  ...obligationItems.map(
                     (o) =>
                       [
                         String(o.id),
@@ -554,6 +595,10 @@ export function GiftForm({
                   ),
                 ]}
               />
+              <ErrorNotice error={obligations.error} retry={obligations.refresh} />
+              {obligationId && (
+                <ErrorNotice error={selectedObligation.error} retry={selectedObligation.refresh} />
+              )}
             </div>
           ) : (
             <p className="text-sm">
@@ -590,9 +635,15 @@ export function GiftForm({
                 ),
               ]}
             />
-            <Button type="button" variant="outline" onClick={() => setInline(true)}>
-              {t("Add Person")}
-            </Button>
+            <ErrorNotice error={people.error} retry={people.refresh} />
+            {personId && (
+              <ErrorNotice error={selectedPerson.error} retry={selectedPerson.refresh} />
+            )}
+            {session?.permissions.includes("CONTACT_WRITE") && (
+              <Button type="button" variant="outline" onClick={() => setInline(true)}>
+                {t("Add Person")}
+              </Button>
+            )}
           </>
         )}
         {original && (
@@ -639,7 +690,9 @@ export function GiftForm({
               ]}
             />
           )}
-          <DirectorySelect entity="ceremonies" value={ceremony} onChange={setCeremony} />
+          {session?.permissions.includes("CEREMONY_READ") && (
+            <DirectorySelect entity="ceremonies" value={ceremony} onChange={setCeremony} />
+          )}
           <SelectField
             label={t("Payment method")}
             value={method}
@@ -659,27 +712,37 @@ export function GiftForm({
           </label>
         )}
         <Input
+          label={t("Paper record reference")}
+          placeholder={t("Book, page and line (optional)")}
+          value={paperReference}
+          maxLength={120}
+          onChange={(e) => setPaperReference(e.target.value)}
+        />
+        <Input
           label={t("Note")}
           value={note}
           maxLength={500}
           onChange={(e) => setNote(e.target.value)}
         />
         <ErrorNotice error={error} />
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" value="save" isLoading={busy}>
-            {t("Save")}
-          </Button>
+        <FormActions busy={busy} onCancel={onCancel}>
           {!obligation && !original && (
             <Button type="submit" value="another" variant="outline" isLoading={busy}>
               {t("Save & Add Another")}
             </Button>
           )}
-        </div>
+        </FormActions>
       </form>
       {inline && (
-        <Dialog title={t("Add Person")} onClose={() => setInline(false)}>
+        <Dialog
+          wide
+          title={t("Add Person")}
+          closeLabel={t("Close")}
+          onClose={() => setInline(false)}
+        >
           <EntityForm
             entity="people"
+            onCancel={() => setInline(false)}
             onSaved={(person) => {
               setInline(false);
               if (person) {

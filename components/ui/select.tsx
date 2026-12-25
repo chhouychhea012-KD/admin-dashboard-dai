@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import { ChevronDown } from "lucide-react";
 import { Field, fieldClass, fieldId } from "./input";
+import { useId } from "react";
 
 interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
@@ -19,7 +20,8 @@ export function Select({
   children,
   ...props
 }: SelectProps) {
-  const selectId = fieldId(id, label);
+  const uniqueId = useId();
+  const selectId = fieldId(id || uniqueId, label);
 
   return (
     <Field id={selectId} label={label} error={error} hint={hint} className={containerClassName}>

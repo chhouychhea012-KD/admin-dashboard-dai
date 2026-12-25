@@ -5,10 +5,12 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { setSidebarOpen, toggleCollapse } from "@/store/slices/sidebar-slice";
+import { setSidebarOpen, setCollapsed } from "@/store/slices/sidebar-slice";
+import { SIDEBAR_COLLAPSED_COOKIE } from "@/store/sidebar-preference";
 import { navigation, canSee } from "@/config/navigation";
 import { useLocale, LanguageSwitch } from "@/components/cham/locale";
 import { UserMenu } from "./user-menu";
+import { LogoMark } from "@/components/ui/logo";
 const action =
   "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:bg-muted";
 export function Header() {
@@ -23,7 +25,8 @@ export function Header() {
     .flatMap((g) => g.items)
     .filter(
       (p) =>
-        canSee(p.href, session?.role ?? "") && t(p.title).toLowerCase().includes(q.toLowerCase()),
+        canSee(p.href, session?.permissions ?? []) &&
+        t(p.title).toLowerCase().includes(q.toLowerCase()),
     )
     .slice(0, 8);
   useEffect(() => {
@@ -47,10 +50,19 @@ export function Header() {
         >
           <Menu className="size-5" />
         </button>
+        <Link href="/dashboard" aria-label="ChamNongDai dashboard" className="shrink-0 lg:hidden">
+          <LogoMark showWordmark={false} />
+        </Link>
         <button
           className={action + " hidden lg:flex"}
           aria-label={t("Toggle sidebar")}
-          onClick={() => dispatch(toggleCollapse())}
+          aria-expanded={!isCollapsed}
+          onClick={() => {
+            const collapsed = !isCollapsed;
+            const secure = window.location.protocol === "https:" ? "; Secure" : "";
+            document.cookie = `${SIDEBAR_COLLAPSED_COOKIE}=${collapsed}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+            dispatch(setCollapsed(collapsed));
+          }}
         >
           {isCollapsed ? (
             <PanelLeftOpen className="size-4" />

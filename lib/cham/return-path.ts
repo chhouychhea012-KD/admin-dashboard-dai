@@ -10,6 +10,8 @@ const allowed = new Set([
   "audit",
   "my-activity",
   "settings",
+  "calendar",
+  "record-review",
 ]);
 export function safeReturnPath(raw: string | null | undefined) {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\"))

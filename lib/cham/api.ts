@@ -2,12 +2,19 @@ export type Session = {
   id: string;
   email: string;
   name: string;
-  role: "USER" | "ADMIN";
+  role: string;
   locale: "km" | "en";
   currency: "USD" | "KHR";
   mustChangePassword: boolean;
   permissions: string[];
+  avatarRevision?: string;
+  expiresAt?: number;
 };
+export function redirectExpiredSession() {
+  if (typeof window === "undefined" || window.location.pathname.startsWith("/auth/")) return;
+  const returnTo = window.location.pathname + window.location.search;
+  window.location.replace("/auth/card/login?expired=1&returnTo=" + encodeURIComponent(returnTo));
+}
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -18,13 +25,16 @@ export class ApiError extends Error {
 }
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
-  if (options.body) headers.set("Content-Type", "application/json");
+  if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (options.method && !["GET", "HEAD"].includes(options.method.toUpperCase())) {
     const csrf = await fetch("/api/v1/auth/csrf", {
       credentials: "same-origin",
       cache: "no-store",
     });
-    if (!csrf.ok) throw new ApiError(csrf.status, "CSRF");
+    if (!csrf.ok) {
+      if (csrf.status === 401) redirectExpiredSession();
+      throw new ApiError(csrf.status, "CSRF");
+    }
     const { token } = await csrf.json();
     headers.set("X-XSRF-TOKEN", token);
   }
@@ -35,10 +45,12 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     cache: "no-store",
   });
   if (!res.ok) {
+    if (res.status === 401 && path !== "/auth/login") redirectExpiredSession();
     let code =
       (
         {
           403: "FORBIDDEN",
+          401: "SESSION_EXPIRED",
           404: "NOT_FOUND",
           409: "CONFLICT",
           500: "SERVICE_UNAVAILABLE",

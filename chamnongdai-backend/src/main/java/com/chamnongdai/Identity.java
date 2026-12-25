@@ -29,7 +29,18 @@ public class Identity {
     return current().id;
   }
 
-  public void admin() {
-    if (!current().role.equals("ADMIN")) throw new Problem(HttpStatus.FORBIDDEN, "FORBIDDEN");
+  public void require(String permission) {
+    var auth = SecurityContextHolder.getContext().getAuthentication();
+    if (auth == null
+        || auth.getAuthorities().stream().noneMatch(a -> a.getAuthority().equals(permission)))
+      throw new Problem(HttpStatus.FORBIDDEN, "FORBIDDEN");
+  }
+
+  public java.util.Set<String> permissions() {
+    var auth = SecurityContextHolder.getContext().getAuthentication();
+    if (auth == null) return java.util.Set.of();
+    return auth.getAuthorities().stream()
+        .map(a -> a.getAuthority())
+        .collect(java.util.stream.Collectors.toSet());
   }
 }

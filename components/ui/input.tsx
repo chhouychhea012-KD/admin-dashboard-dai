@@ -1,8 +1,9 @@
 import { cn } from "@/lib/utils";
+import { useId } from "react";
 
 // Shared look for every text-like control (Input, Select, Textarea)
 export const fieldClass = cn(
-  "w-full rounded-lg border border-input bg-transparent text-sm shadow-card transition-colors",
+  "min-w-0 w-full rounded-lg border border-input bg-transparent text-sm shadow-card transition-colors",
   "placeholder:text-muted-foreground hover:border-muted-foreground/40",
   "focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30",
   "disabled:cursor-not-allowed disabled:opacity-50",
@@ -24,9 +25,9 @@ interface FieldProps {
 // Label + control + error/hint stack used by all form primitives
 export function Field({ id, label, error, hint, className, children }: FieldProps) {
   return (
-    <div className={cn("space-y-1.5", className)}>
+    <div className={cn("min-w-0 space-y-1.5", className)}>
       {label && (
-        <label htmlFor={id} className="block text-sm font-medium leading-none text-foreground">
+        <label htmlFor={id} className="block text-sm font-medium text-foreground">
           {label}
         </label>
       )}
@@ -45,7 +46,8 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 export function Input({ className, label, error, hint, id, icon, ...props }: InputProps) {
-  const inputId = fieldId(id, label);
+  const uniqueId = useId();
+  const inputId = fieldId(id || uniqueId, label);
 
   return (
     <Field id={inputId} label={label} error={error} hint={hint}>

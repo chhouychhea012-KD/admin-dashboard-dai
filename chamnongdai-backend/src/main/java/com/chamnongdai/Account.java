@@ -18,7 +18,7 @@ public class Account {
   @Column(name = "password_hash", nullable = false)
   public String passwordHash;
 
-  @Column(nullable = false, length = 10)
+  @Column(nullable = false, length = 40)
   public String role;
 
   public boolean active = true;
@@ -28,6 +28,9 @@ public class Account {
 
   public String locale = "km";
   public String currency = "USD";
+
+  @Column(name = "avatar_revision")
+  public UUID avatarRevision;
 
   @Column(name = "credential_version")
   public long credentialVersion;
@@ -39,6 +42,9 @@ public class Account {
 
   @Column(name = "last_login_at")
   public Instant lastLoginAt;
+
+  @Column(name = "deleted_at")
+  public Instant deletedAt;
 
   public Account() {}
 }

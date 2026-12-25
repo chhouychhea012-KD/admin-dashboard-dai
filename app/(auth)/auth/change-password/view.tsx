@@ -4,6 +4,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useLocale } from "@/components/cham/locale";
+import { AuthBrand } from "@/components/layout/auth-brand";
 import { send } from "@/lib/cham/api";
 export function ChangeView() {
   const { t } = useLocale();
@@ -31,6 +32,7 @@ export function ChangeView() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader>
+        <AuthBrand className="mx-auto mb-2" />
         <CardTitle>{t("Change password")}</CardTitle>
       </CardHeader>
       <CardContent>

@@ -17,7 +17,8 @@ public class LedgerController {
 
   public record Reason(String reason, long version) {}
 
-  public record Note(String note, long version) {}
+  public record Note(
+      String note, long version, com.fasterxml.jackson.databind.JsonNode paperReference) {}
 
   public record Correction(String reason, Ledger.Gift replacement) {}
 
@@ -35,7 +36,14 @@ public class LedgerController {
 
   @PatchMapping("/gifts/{id}/note")
   public Object note(@PathVariable UUID id, @RequestBody Note n) {
-    return ledger.note(id, n.note, n.version);
+    if (n.paperReference != null && !n.paperReference.isNull() && !n.paperReference.isTextual())
+      throw Problem.bad("INVALID_INPUT");
+    return ledger.note(
+        id,
+        n.note,
+        n.version,
+        n.paperReference != null,
+        n.paperReference == null || n.paperReference.isNull() ? null : n.paperReference.asText());
   }
 
   @PostMapping("/gifts/{id}/reverse")
@@ -111,8 +119,16 @@ public class LedgerController {
           default -> throw Problem.bad("INVALID_SORT");
         };
     String w =
-        " where t.owner_id=? and (strpos(lower(t.person_name),lower(?))>0 or strpos(lower(t.village),lower(?))>0 or strpos(lower(t.reference),lower(?))>0 or exists(select 1 from people p where p.id=t.person_id and (strpos(lower(p.full_name),lower(?))>0 or strpos(lower(coalesce(p.alternate_name,'')),lower(?))>0)))";
-    var a = new ArrayList<Object>(List.of(s.owner(), q, q, q, q, q));
+        " "
+            + """
+        where t.owner_id=? and (
+          strpos(lower(coalesce(t.paper_reference,'')),lower(?))>0
+          or strpos(lower(t.person_name),lower(?))>0 or strpos(lower(t.village),lower(?))>0
+          or strpos(lower(t.reference),lower(?))>0 or exists(
+            select 1 from people p where p.id=t.person_id and (
+              strpos(lower(p.full_name),lower(?))>0 or strpos(lower(coalesce(p.alternate_name,'')),lower(?))>0)))
+        """;
+    var a = new ArrayList<Object>(List.of(s.owner(), q, q, q, q, q, q));
     if (!includeReversed) w += " and not reversed";
     if (direction != null) {
       w += " and direction=?";

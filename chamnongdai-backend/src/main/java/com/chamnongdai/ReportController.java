@@ -60,6 +60,7 @@ public class ReportController {
       @RequestParam(defaultValue = "false") boolean includeReversed,
       @RequestParam(required = false) String revision)
       throws IOException {
+    s.identity.require("REPORT_READ");
     var report =
         reporting.report(
             new Reporting.Filter(
@@ -157,7 +158,7 @@ public class ReportController {
     return s.db.queryForList(
         "select to_char(gift_date,'"
             + pattern
-            + "') as \"month\",currency,direction,sum(amount) amount from gifts g"
+            + "') as \"month\",currency,direction,sum(amount) amount,count(*) count from gifts g"
             + w
             + " group by 1,2,3 order by 1",
         args.toArray());

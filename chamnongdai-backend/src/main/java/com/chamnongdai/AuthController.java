@@ -22,16 +22,27 @@ public class AuthController {
   private final SecurityContextRepository contexts;
   private final Identity identity;
   private final Audit audit;
+  private final RoleAccess roles;
+  private final Duration absoluteTimeout;
   private final String dummyHash;
   private final ConcurrentHashMap<String, Deque<Long>> attempts = new ConcurrentHashMap<>();
 
   public AuthController(
-      Accounts a, PasswordEncoder e, SecurityContextRepository c, Identity i, Audit log) {
+      Accounts a,
+      PasswordEncoder e,
+      SecurityContextRepository c,
+      Identity i,
+      Audit log,
+      RoleAccess roles,
+      @org.springframework.beans.factory.annotation.Value("${app.session-absolute-timeout}")
+          Duration absoluteTimeout) {
     accounts = a;
     encoder = e;
     contexts = c;
     identity = i;
     audit = log;
+    this.roles = roles;
+    this.absoluteTimeout = absoluteTimeout;
     dummyHash = e.encode(UUID.randomUUID().toString());
   }
 
@@ -41,7 +52,7 @@ public class AuthController {
 
   public record Reauth(String password) {}
 
-  public static Map<String, Object> session(Account a) {
+  public static Map<String, Object> session(Account a, RoleAccess roles) {
     return Map.of(
         "id",
         a.id,
@@ -58,7 +69,17 @@ public class AuthController {
         "mustChangePassword",
         a.mustChange,
         "permissions",
-        SecurityConfig.authorities(a.role).stream().map(x -> x.getAuthority()).toList());
+        roles.permissions(a.role),
+        "avatarRevision",
+        a.avatarRevision == null ? "" : a.avatarRevision.toString());
+  }
+
+  private Map<String, Object> withExpiry(Account a, HttpServletRequest req) {
+    var result = new LinkedHashMap<>(session(a, roles));
+    Object issued = req.getSession(false).getAttribute("issuedAt");
+    if (issued instanceof Long at)
+      result.put("expiresAt", Math.addExact(at, absoluteTimeout.toMillis()));
+    return result;
   }
 
   public static void passwordPolicy(String p) {
@@ -106,19 +127,19 @@ public class AuthController {
     var context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(
         UsernamePasswordAuthenticationToken.authenticated(
-            a.id.toString(), null, SecurityConfig.authorities(a.role)));
+            a.id.toString(), null, roles.authorities(a.role)));
     SecurityContextHolder.setContext(context);
     contexts.saveContext(context, req, res);
     a.lastLoginAt = Instant.now();
     accounts.save(a);
     audit.own(a.id, "LOGIN", "ACCOUNT", a.id);
     audit.write(null, a.id, "SYSTEM_SECURITY", "LOGIN", "ACCOUNT", a.id);
-    return session(a);
+    return withExpiry(a, req);
   }
 
   @GetMapping("/me")
-  public Map<String, Object> me() {
-    return session(identity.current());
+  public Map<String, Object> me(HttpServletRequest req) {
+    return withExpiry(identity.current(), req);
   }
 
   @PostMapping("/logout")

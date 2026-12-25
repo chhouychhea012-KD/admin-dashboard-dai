@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/cham/api";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 export function ErrorNotice({ error, retry }: { error: ApiError | null; retry?: () => void }) {
   const { t } = useLocale();
   if (!error) return null;
@@ -23,9 +24,16 @@ export function ErrorNotice({ error, retry }: { error: ApiError | null; retry?: 
     </div>
   );
 }
-export function Panel({ children }: { children: ReactNode }) {
+export function Panel({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-4 shadow-card lg:p-5">{children}</div>
+    <div
+      className={cn(
+        "min-w-0 rounded-xl border border-border bg-card p-4 shadow-card sm:p-5 lg:p-6",
+        className,
+      )}
+    >
+      {children}
+    </div>
   );
 }
 export function Confirm({
@@ -99,6 +107,7 @@ export const fieldNames: Record<string, string> = {
   returned: "Return gift",
   remaining: "Current outstanding",
   reference: "Reference",
+  paper_reference: "Paper record reference",
   title: "Title",
   email: "Email",
   role: "Role",
@@ -124,6 +133,12 @@ export function statusLabel(v: unknown) {
         PASSWORD_RESET: "Password reset",
         ACCOUNT_CREATED: "Account created",
         ACCOUNT_UPDATED: "Account updated",
+        ACCOUNT_DELETED: "Account deleted",
+        ACCOUNT_RESTORED: "Account restored",
+        ROLE_CREATED: "Role created",
+        ROLE_UPDATED: "Role updated",
+        ROLE_DELETED: "Role deleted",
+        ROLE: "Role",
         PROFILE_UPDATED: "Profile updated",
         PERSON_CREATED: "Person created",
         PERSON_UPDATED: "Person updated",

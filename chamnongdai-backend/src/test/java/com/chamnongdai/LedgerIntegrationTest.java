@@ -37,6 +37,13 @@ class LedgerIntegrationTest {
   @Autowired MockMvc mvc;
   @Autowired ObjectMapper json;
   @Autowired org.springframework.jdbc.core.JdbcTemplate db;
+  @Autowired Store store;
+  @Autowired Accounts accounts;
+  @Autowired RoleAccess roleAccess;
+  @Autowired org.springframework.security.crypto.password.PasswordEncoder encoder;
+  @Autowired DirectoryController directory;
+  @Autowired Ledger ledger;
+  @Autowired org.springframework.transaction.support.TransactionTemplate transactions;
   static MockHttpSession admin;
 
   @BeforeEach
@@ -92,6 +99,63 @@ class LedgerIntegrationTest {
         .andReturn()
         .getResponse()
         .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  @Test
+  void demoDatasetIsRelatedAndRepeatable() {
+    transactions.executeWithoutResult(
+        transaction -> {
+          var owner = accounts.findByEmail("test-admin@example.test").orElseThrow();
+          var seeder =
+              new DemoDataSeeder(
+                  store,
+                  accounts,
+                  roleAccess,
+                  encoder,
+                  directory,
+                  ledger,
+                  "test-admin@example.test");
+          long peopleBefore =
+              db.queryForObject(
+                  "select count(*) from people where owner_id=?", Long.class, owner.id);
+          long giftsBefore =
+              db.queryForObject(
+                  "select count(*) from gifts where owner_id=?", Long.class, owner.id);
+          seeder.run();
+          Assertions.assertEquals(
+              peopleBefore + 10,
+              db.queryForObject(
+                  "select count(*) from people where owner_id=?", Long.class, owner.id));
+          Assertions.assertEquals(
+              giftsBefore + 15,
+              db.queryForObject(
+                  "select count(*) from gifts where owner_id=?", Long.class, owner.id));
+          Assertions.assertEquals(
+              10,
+              db.queryForObject(
+                  "select count(*) from users where email like 'demo.cnd.%@example.test' and active=false",
+                  Long.class));
+          Assertions.assertEquals(
+              10,
+              db.queryForObject(
+                  "select count(*) from account_avatars a join users u on u.id=a.account_id where u.email like 'demo.cnd.%@example.test'",
+                  Long.class));
+          var states =
+              db.queryForList(
+                  "select state from obligation_balances where owner_id=? and original_id in (select id from gifts where owner_id=? and note='Sample dataset v1')",
+                  String.class,
+                  owner.id,
+                  owner.id);
+          Assertions.assertEquals(10, states.size());
+          Assertions.assertTrue(
+              states.containsAll(List.of("OPEN", "PARTIAL", "SETTLED", "WAIVED", "CANCELLED")));
+          seeder.run();
+          Assertions.assertEquals(
+              giftsBefore + 15,
+              db.queryForObject(
+                  "select count(*) from gifts where owner_id=?", Long.class, owner.id));
+          transaction.setRollbackOnly();
+        });
   }
 
   @Test
@@ -236,6 +300,29 @@ class LedgerIntegrationTest {
             .content(json.writeValueAsString(body));
     if (key != null) req.header("Idempotency-Key", key);
     return mvc.perform(req).andReturn().getResponse().getStatus();
+  }
+
+  @Test
+  void loginSessionExpiresAfterTwentyFourHours() throws Exception {
+    var session = user("USER").session;
+    long now = System.currentTimeMillis();
+    session.setAttribute("issuedAt", now - java.time.Duration.ofHours(23).toMillis());
+    var me =
+        mvc.perform(get("/api/v1/auth/me").session(session))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    Assertions.assertEquals(
+        now + java.time.Duration.ofHours(1).toMillis(),
+        json.readTree(me).get("expiresAt").asLong());
+    session.setAttribute("issuedAt", now - java.time.Duration.ofHours(24).toMillis() - 1000);
+    mvc.perform(get("/api/v1/auth/me").session(session)).andExpect(status().isUnauthorized());
+    Assertions.assertTrue(session.isInvalid());
+    var expired = user("USER").session;
+    expired.setAttribute("issuedAt", now - java.time.Duration.ofHours(25).toMillis());
+    mvc.perform(get("/api/v1/auth/csrf").session(expired)).andExpect(status().isOk());
+    Assertions.assertTrue(expired.isInvalid());
   }
 
   @Test
@@ -408,6 +495,159 @@ class LedgerIntegrationTest {
   }
 
   @Test
+  void calendarNoticesTrackWeddingAndLiveRepaymentBalance() throws Exception {
+    var session = user("USER").session;
+    var other = user("USER").session;
+    String person = person(session, "Calendar host", "Village");
+    String otherPerson = person(session, "Other host", "Village");
+    String today = Store.today().toString();
+    String wedding = Store.today().plusDays(5).toString();
+    String due = Store.today().plusDays(7).toString();
+    postJson(
+        "/gifts", session, gift(person, "GIVEN", "100", "USD", true), UUID.randomUUID().toString());
+    String obligation =
+        getJson("/obligations?kind=RECEIVABLE", session).get("items").get(0).get("id").asText();
+    var input = new HashMap<String, Object>();
+    input.put("personId", person);
+    input.put("obligationId", obligation);
+    input.put("direction", "THEY_REPAY");
+    input.put("notifiedOn", today);
+    input.put("weddingDate", wedding);
+    input.put("dueDate", due);
+    input.put("status", "OPEN");
+    input.put("announcedBy", "Invitation messenger");
+    String id =
+        json.readTree(postJson("/calendar/notices", session, input, null)).get("id").asText();
+    var events = getJson("/calendar?startDate=" + today + "&endDate=" + due, session);
+    Assertions.assertEquals(3, events.size());
+    Assertions.assertEquals(1, getJson("/calendar/attention", session).size());
+    Assertions.assertEquals(0, getJson("/calendar/attention", other).size());
+    Assertions.assertEquals(
+        0, getJson("/calendar?startDate=" + today + "&endDate=" + due, other).size());
+    mvc.perform(get("/api/v1/calendar/notices/" + id).session(other))
+        .andExpect(status().isNotFound());
+    Assertions.assertEquals(
+        "100.00", getJson("/calendar/notices/" + id, session).get("linked_remaining").asText());
+    postJson(
+        "/obligations/" + obligation + "/returns",
+        session,
+        Map.of("giftDate", today, "amount", "40", "version", 0),
+        UUID.randomUUID().toString());
+    Assertions.assertEquals(
+        "60.00", getJson("/calendar/notices/" + id, session).get("linked_remaining").asText());
+    input.put("personId", otherPerson);
+    Assertions.assertEquals(400, postStatus("/calendar/notices", session, input, null));
+    input.put("personId", person);
+    input.put("version", 0);
+    input.put("status", "COMPLETED");
+    var request =
+        patch("/api/v1/calendar/notices/" + id)
+            .session(session)
+            .with(csrf())
+            .contentType("application/json")
+            .content(json.writeValueAsString(input));
+    mvc.perform(request).andExpect(status().isOk());
+    mvc.perform(
+            patch("/api/v1/calendar/notices/" + id)
+                .session(session)
+                .with(csrf())
+                .contentType("application/json")
+                .content(json.writeValueAsString(input)))
+        .andExpect(status().isConflict());
+    Assertions.assertEquals(
+        "COMPLETED", getJson("/calendar/notices/" + id, session).get("status").asText());
+    Assertions.assertEquals(0, getJson("/calendar/attention", session).size());
+  }
+
+  @Test
+  void paperReferencesAndReviewFollowLinkedRecords() throws Exception {
+    var session = user("USER").session;
+    var other = user("USER").session;
+    String person = person(session, "Paper entry", "Village");
+    var gift = gift(person, "GIVEN", "100", "USD", true);
+    gift.put("paperReference", "BOOK-7-P12-L3");
+    String giftId =
+        json.readTree(postJson("/gifts", session, gift, UUID.randomUUID().toString()))
+            .get("id")
+            .asText();
+    Assertions.assertEquals(
+        "BOOK-7-P12-L3", getJson("/gifts/" + giftId, session).get("paper_reference").asText());
+    mvc.perform(
+            patch("/api/v1/gifts/" + giftId + "/note")
+                .session(session)
+                .with(csrf())
+                .contentType("application/json")
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "note", "Verified", "version", 0, "paperReference", "BOOK-7-P12-L4"))))
+        .andExpect(status().isOk());
+    Assertions.assertEquals(
+        "BOOK-7-P12-L4", getJson("/gifts/" + giftId, session).get("paper_reference").asText());
+    Assertions.assertEquals(
+        1, getJson("/gifts?q=BOOK-7-P12-L4", session).get("totalElements").asInt());
+    Assertions.assertEquals(
+        1, getJson("/record-review?type=UNSCHEDULED", session).get("totalElements").asInt());
+    Assertions.assertEquals(0, getJson("/record-review", other).get("totalElements").asInt());
+    String obligation =
+        getJson("/obligations?kind=RECEIVABLE", session).get("items").get(0).get("id").asText();
+    var notice = new HashMap<String, Object>();
+    notice.put("personId", person);
+    notice.put("obligationId", obligation);
+    notice.put("direction", "THEY_REPAY");
+    notice.put("notifiedOn", Store.today().toString());
+    notice.put("weddingDate", Store.today().toString());
+    notice.put("dueDate", Store.today().minusDays(1).toString());
+    notice.put("status", "OPEN");
+    postJson("/calendar/notices", session, notice, null);
+    Assertions.assertEquals(
+        0, getJson("/record-review?type=UNSCHEDULED", session).get("totalElements").asInt());
+    Assertions.assertEquals(
+        1, getJson("/record-review?type=OVERDUE", session).get("totalElements").asInt());
+    postJson(
+        "/obligations/" + obligation + "/returns",
+        session,
+        Map.of(
+            "giftDate",
+            Store.today().toString(),
+            "amount",
+            "100",
+            "version",
+            0,
+            "paperReference",
+            "BOOK-7-P13-L1"),
+        UUID.randomUUID().toString());
+    Assertions.assertEquals(
+        1, getJson("/record-review?type=CLOSED_LINK", session).get("totalElements").asInt());
+    Assertions.assertEquals(
+        1, getJson("/gifts?q=BOOK-7-P13-L1", session).get("totalElements").asInt());
+  }
+
+  @Test
+  void correctionCannotReuseAnUnrelatedCreateResult() throws Exception {
+    var session = user("USER").session;
+    String person = person(session, "Correction isolation", "Village");
+    var original = gift(person, "GIVEN", "10", "USD", true);
+    String originalId =
+        json.readTree(postJson("/gifts", session, original, UUID.randomUUID().toString()))
+            .get("id")
+            .asText();
+    var replacement = gift(person, "GIVEN", "12", "USD", true);
+    replacement.put("confirmDuplicate", true);
+    String sharedKey = UUID.randomUUID().toString();
+    String unrelatedId =
+        json.readTree(postJson("/gifts", session, replacement, sharedKey)).get("id").asText();
+    var body = Map.of("reason", "Correct amount", "replacement", replacement);
+    String path = "/gifts/" + originalId + "/correct";
+    String correctedId = json.readTree(postJson(path, session, body, sharedKey)).get("id").asText();
+    Assertions.assertNotEquals(unrelatedId, correctedId);
+    Assertions.assertTrue(getJson("/gifts/" + originalId, session).get("reversed").asBoolean());
+    Assertions.assertFalse(getJson("/gifts/" + correctedId, session).get("reversed").asBoolean());
+    Assertions.assertEquals(
+        correctedId, json.readTree(postJson(path, session, body, sharedKey)).get("id").asText());
+  }
+
+  @Test
   void correctionAndArchive() throws Exception {
     var u = user("USER");
     var s = u.session;
@@ -471,6 +711,8 @@ class LedgerIntegrationTest {
     String text = new String(csv, java.nio.charset.StandardCharsets.UTF_8);
     Assertions.assertTrue(text.startsWith("\ufeff"));
     Assertions.assertTrue(text.contains("'=FORMULA"));
+    Assertions.assertEquals(24, text.lines().count());
+    Assertions.assertFalse(text.contains("All currencies"));
     var xlsx =
         mvc.perform(
                 get("/api/v1/reports/export")
@@ -485,6 +727,20 @@ class LedgerIntegrationTest {
         org.apache.poi.ss.usermodel.WorkbookFactory.create(
             new java.io.ByteArrayInputStream(xlsx))) {
       Assertions.assertEquals(24, wb.getSheetAt(0).getPhysicalNumberOfRows());
+      var amount = wb.getSheetAt(0).getRow(1).getCell(7);
+      Assertions.assertEquals(org.apache.poi.ss.usermodel.CellType.NUMERIC, amount.getCellType());
+      Assertions.assertTrue(amount.getNumericCellValue() >= 1);
+      var sheet = wb.getSheetAt(0);
+      Assertions.assertEquals(1, sheet.getPaneInformation().getHorizontalSplitPosition());
+      Assertions.assertTrue(sheet.getColumnWidth(1) >= 14 * 256);
+      Assertions.assertEquals(
+          org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND,
+          sheet.getRow(0).getCell(0).getCellStyle().getFillPattern());
+      Assertions.assertTrue(
+          org.apache.poi.ss.usermodel.DateUtil.isCellDateFormatted(sheet.getRow(1).getCell(4)));
+      Assertions.assertEquals(
+          org.apache.poi.ss.usermodel.CellType.NUMERIC,
+          wb.getSheet("Summary").getRow(6).getCell(2).getCellType());
     }
     var preview = getJson("/reports/preview?type=MONTHLY", s);
     Assertions.assertEquals(1, preview.get("count").asInt());
@@ -977,7 +1233,7 @@ class LedgerIntegrationTest {
         first.get("items").get(0).get("id"), second.get("items").get(0).get("id"));
     Assertions.assertEquals(0, getJson("/gifts", b.session).get("totalElements").asInt());
     mvc.perform(get("/api/v1/people/" + pa).session(b.session)).andExpect(status().isNotFound());
-    mvc.perform(get("/api/v1/actuator/env").session(b.session)).andExpect(status().isNotFound());
+    mvc.perform(get("/api/v1/actuator/env").session(b.session)).andExpect(status().isForbidden());
   }
 
   @Test
@@ -1033,5 +1289,174 @@ class LedgerIntegrationTest {
                 .param("ceremonyId", ceremony)
                 .param("format", "csv"))
         .andExpect(status().isNotFound());
+  }
+
+  int mutationStatus(String method, String path, MockHttpSession session, Object body)
+      throws Exception {
+    var request =
+        switch (method) {
+          case "PATCH" -> patch("/api/v1" + path);
+          case "DELETE" -> delete("/api/v1" + path);
+          default -> throw new IllegalArgumentException(method);
+        };
+    return mvc.perform(
+            request
+                .session(session)
+                .with(csrf())
+                .contentType("application/json")
+                .content(json.writeValueAsString(body)))
+        .andReturn()
+        .getResponse()
+        .getStatus();
+  }
+
+  @Test
+  void delegatedRoleManagersCannotGrantPermissionsTheyDoNotHave() throws Exception {
+    postJson("/auth/reauthenticate", admin, Map.of("password", "test-changed-password-456"), null);
+    String code = "MGR_" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
+    var role =
+        Map.of(
+            "role",
+            code,
+            "name",
+            "Delegated manager",
+            "description",
+            "Test",
+            "permissions",
+            List.of("PROFILE_READ", "ROLE_READ", "ROLE_MANAGE"),
+            "reason",
+            "Test");
+    postJson("/roles", admin, role, null);
+    var manager = user(code);
+    postJson("/auth/reauthenticate", manager.session, Map.of("password", manager.password), null);
+    var escalation =
+        Map.of(
+            "role",
+            "ESC_" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT),
+            "name",
+            "Escalation",
+            "permissions",
+            List.of("SYSTEM_AUDIT_READ"),
+            "reason",
+            "Test");
+    Assertions.assertEquals(403, postStatus("/roles", manager.session, escalation, null));
+    mvc.perform(get("/api/v1/users").session(manager.session)).andExpect(status().isForbidden());
+    Assertions.assertEquals(
+        409,
+        mutationStatus(
+            "DELETE", "/roles/ADMIN", manager.session, Map.of("version", 0, "reason", "Test")));
+  }
+
+  @Test
+  void roleAndAccountLifecycleEnforcesPermissionsAndRevokesSessions() throws Exception {
+    String code = "QA_" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
+    var input = new HashMap<String, Object>();
+    input.put("role", code);
+    input.put("name", "Ledger reviewer");
+    input.put("description", "Read-only ledger access");
+    input.put("permissions", List.of("PROFILE_READ", "LEDGER_READ"));
+    input.put("reason", "Integration test");
+    admin.removeAttribute("reauthAt");
+    Assertions.assertEquals(403, postStatus("/roles", admin, input, null));
+    postJson("/auth/reauthenticate", admin, Map.of("password", "test-changed-password-456"), null);
+    var role = json.readTree(postJson("/roles", admin, input, null));
+    Assertions.assertFalse(role.get("system").asBoolean());
+    var u = user(code);
+    mvc.perform(get("/api/v1/dashboard/summary").session(u.session)).andExpect(status().isOk());
+    mvc.perform(get("/api/v1/users").session(u.session)).andExpect(status().isForbidden());
+    Assertions.assertEquals(
+        403, postStatus("/people", u.session, Map.of("fullName", "X", "village", "Y"), null));
+    Assertions.assertEquals(
+        409,
+        mutationStatus(
+            "DELETE",
+            "/roles/" + code,
+            admin,
+            Map.of("version", role.get("version").asLong(), "reason", "Test")));
+    input.put("version", role.get("version").asLong());
+    input.put("permissions", List.of("PROFILE_READ"));
+    Assertions.assertEquals(200, mutationStatus("PATCH", "/roles/" + code, admin, input));
+    mvc.perform(get("/api/v1/profile").session(u.session)).andExpect(status().isUnauthorized());
+    var fresh = signIn(u.email, u.password);
+    mvc.perform(get("/api/v1/dashboard/summary").session(fresh)).andExpect(status().isForbidden());
+    var account = getJson("/users/" + u.id, admin);
+    Assertions.assertEquals(
+        200,
+        mutationStatus(
+            "DELETE",
+            "/users/" + u.id,
+            admin,
+            Map.of("version", account.get("version").asLong(), "reason", "Test deletion")));
+    mvc.perform(get("/api/v1/profile").session(fresh)).andExpect(status().isUnauthorized());
+    Assertions.assertEquals(0, getJson("/users?q=" + u.email, admin).get("totalElements").asInt());
+    account = getJson("/users/" + u.id, admin);
+    Assertions.assertNotNull(account.get("deletedAt").textValue());
+    postJson(
+        "/users/" + u.id + "/restore",
+        admin,
+        Map.of("version", account.get("version").asLong(), "reason", "Test restore"),
+        null);
+    account = getJson("/users/" + u.id, admin);
+    Assertions.assertEquals(
+        200,
+        mutationStatus(
+            "PATCH",
+            "/users/" + u.id,
+            admin,
+            Map.of(
+                "name",
+                "Test user",
+                "email",
+                u.email,
+                "role",
+                "USER",
+                "active",
+                true,
+                "locale",
+                "en",
+                "version",
+                account.get("version").asLong(),
+                "reason",
+                "Reassign")));
+    Assertions.assertEquals("en", getJson("/users/" + u.id, admin).get("locale").asText());
+    role = getJson("/roles/" + code, admin);
+    Assertions.assertEquals(
+        200,
+        mutationStatus(
+            "DELETE",
+            "/roles/" + code,
+            admin,
+            Map.of("version", role.get("version").asLong(), "reason", "Test cleanup")));
+    Assertions.assertEquals(
+        409,
+        mutationStatus(
+            "DELETE", "/roles/ADMIN", admin, Map.of("version", 0, "reason", "Protected")));
+  }
+
+  @Test
+  void personStatementIncludesCurrentOutstandingInExports() throws Exception {
+    var u = user("USER");
+    String p = person(u.session, "Statement", "Village");
+    postJson(
+        "/gifts", u.session, gift(p, "GIVEN", "100", "USD", true), UUID.randomUUID().toString());
+    var report = getJson("/reports/preview?type=PERSON&personId=" + p, u.session);
+    Assertions.assertEquals(1, report.get("currentObligations").size());
+    var bytes =
+        mvc.perform(
+                get("/api/v1/reports/export")
+                    .session(u.session)
+                    .param("type", "PERSON")
+                    .param("personId", p)
+                    .param("format", "xlsx"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    try (var workbook =
+        org.apache.poi.ss.usermodel.WorkbookFactory.create(
+            new java.io.ByteArrayInputStream(bytes))) {
+      Assertions.assertNotNull(workbook.getSheet("Outstanding"));
+      Assertions.assertEquals(2, workbook.getSheet("Outstanding").getPhysicalNumberOfRows());
+    }
   }
 }

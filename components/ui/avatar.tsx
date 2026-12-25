@@ -30,7 +30,8 @@ export function Avatar({ src, name, size = "md", className }: AvatarProps) {
         alt={name}
         width={imageSizes[size]}
         height={imageSizes[size]}
-        className={cn("rounded-full object-cover", sizeClasses[size], className)}
+        unoptimized
+        className={cn("shrink-0 rounded-full object-cover", sizeClasses[size], className)}
       />
     );
   }
@@ -38,7 +39,7 @@ export function Avatar({ src, name, size = "md", className }: AvatarProps) {
   return (
     <div
       className={cn(
-        "flex items-center justify-center rounded-full bg-primary/10 font-semibold text-primary",
+        "flex shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary",
         sizeClasses[size],
         className,
       )}

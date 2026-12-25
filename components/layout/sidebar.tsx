@@ -149,9 +149,9 @@ export function Sidebar() {
         )}
       >
         {/* Brand */}
-        <div className="flex h-[68px] items-center justify-between border-b border-sidebar-border px-4">
+        <div className={cn("flex h-[68px] items-center justify-between border-b border-sidebar-border", isCollapsed ? "px-2" : "px-4")}>
           {!isCollapsed && (
-            <Link href="/dashboard" aria-label="ChamNongDai dashboard" onClick={closeMobile}>
+            <Link href="/dashboard" aria-label="ChamNongDai dashboard" className="min-w-0" onClick={closeMobile}>
               <LogoMark />
             </Link>
           )}
@@ -178,7 +178,9 @@ export function Sidebar() {
         <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Main navigation">
           <div className="space-y-6">
             {navigation
-              .filter((group) => group.items.some((item) => canSee(item.href, session?.role ?? "")))
+              .filter((group) =>
+                group.items.some((item) => canSee(item.href, session?.permissions ?? [])),
+              )
               .map((group) => (
                 <div key={t(group.label)}>
                   {!isCollapsed && (
@@ -188,7 +190,7 @@ export function Sidebar() {
                   )}
                   <div className="space-y-0.5">
                     {group.items
-                      .filter((item) => canSee(item.href, session?.role ?? ""))
+                      .filter((item) => canSee(item.href, session?.permissions ?? []))
                       .map((item) => (
                         <NavLink
                           key={item.href}

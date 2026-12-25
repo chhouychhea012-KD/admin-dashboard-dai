@@ -14,10 +14,6 @@ export function useResource<T>(path: string | null) {
         if (abort.signal.aborted) return;
         const error = e instanceof ApiError ? e : new ApiError(0, "REQUEST_FAILED");
         setResult({ key, error });
-        if (error.status === 401)
-          window.location.replace(
-            "/auth/card/login?returnTo=" + encodeURIComponent(window.location.pathname),
-          );
       });
     return () => abort.abort();
   }, [path, key]);

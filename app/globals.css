@@ -36,8 +36,8 @@
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-border: var(--sidebar-border);
 
-  --font-sans: var(--font-geist-sans), "Noto Sans Khmer", sans-serif;
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), "Battambang", sans-serif;
+  --font-mono: var(--font-geist-mono), "Battambang", monospace;
 
   /* Smallest UI text (badges, meta labels); keeps 11px as the readable floor */
   --text-2xs: 0.6875rem;
@@ -319,6 +319,20 @@ body {
 
 /* Shared table look; per-cell utilities (alignment, width) still win */
 @layer components {
+  .filter-grid {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    align-items: end;
+    gap: 1rem;
+  }
+  .data-table thead {
+    background: var(--muted);
+  }
+  .data-table tbody tr:hover {
+    background: color-mix(in srgb, var(--primary) 4%, transparent);
+  }
   .data-table thead th {
     font-size: var(--text-2xs);
     line-height: var(--text-2xs--line-height);
@@ -345,6 +359,9 @@ main .data-table :where(td, th) {
   overflow-wrap: normal;
 }
 @media (width < 40rem) {
+  main .mobile-rows tbody tr {
+    border-bottom: 1px solid var(--border);
+  }
   main .mobile-rows thead {
     position: absolute;
     width: 1px;

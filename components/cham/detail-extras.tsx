@@ -56,7 +56,7 @@ export function Reauthenticate({
   );
 }
 export function LedgerHistory({ id, onChanged }: { id: string; onChanged?: () => void }) {
-  const { t } = useLocale();
+  const { t, session } = useLocale();
   const history = useResource<Row[]>("/obligations/" + id + "/history");
   const [waiver, setWaiver] = useState("");
   const [reason, setReason] = useState("");
@@ -100,11 +100,13 @@ export function LedgerHistory({ id, onChanged }: { id: string; onChanged?: () =>
                   {display(r.actor_name)} {r.reversed ? t("Cancelled") : ""} {r.reason || ""}
                 </p>
               </div>
-              {r.event === "WAIVER" && !r.reversed && (
-                <Button size="sm" variant="outline" onClick={() => setWaiver(String(r.id))}>
-                  {t("Reverse")}
-                </Button>
-              )}
+              {r.event === "WAIVER" &&
+                !r.reversed &&
+                session?.permissions.includes("LEDGER_REVERSE") && (
+                  <Button size="sm" variant="outline" onClick={() => setWaiver(String(r.id))}>
+                    {t("Reverse")}
+                  </Button>
+                )}
               {["ORIGINAL_GIFT", "RETURN_GIFT"].includes(String(r.event)) && (
                 <Link className="text-primary" href={"/gifts/" + r.id}>
                   {t("View")}
@@ -135,7 +137,7 @@ export function LedgerHistory({ id, onChanged }: { id: string; onChanged?: () =>
 }
 type Statement = { totals: Row[]; gifts: Row[]; obligations: Row[]; people: number };
 export function StatementExtras({ entity, id }: { entity: string; id: string }) {
-  const { t } = useLocale();
+  const { t, session } = useLocale();
   const s = useResource<Statement>("/" + entity + "/" + id + "/statement");
   const key = entity === "people" ? "personId" : "ceremonyId";
   return (
@@ -180,8 +182,10 @@ export function StatementExtras({ entity, id }: { entity: string; id: string }) 
             ))}
             <div className="mt-4 flex flex-wrap gap-4 text-sm text-primary">
               <Link href={"/gifts?" + key + "=" + id}>{t("All Gift Records")}</Link>
-              <Link href={"/reports?" + key + "=" + id}>{t("Reports")}</Link>
-              {entity === "people" && (
+              {session?.permissions.includes("REPORT_READ") && (
+                <Link href={"/reports?" + key + "=" + id}>{t("Reports")}</Link>
+              )}
+              {entity === "people" && session?.permissions.includes("LEDGER_WRITE") && (
                 <Link href={"/gifts/new?personId=" + id}>{t("Add Gift")}</Link>
               )}
             </div>
@@ -195,12 +199,17 @@ export function NoteEditor({ gift, onSaved }: { gift: Row; onSaved: () => void }
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(String(gift.note || ""));
+  const [paperReference, setPaperReference] = useState(String(gift.paper_reference || ""));
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   async function save() {
     setBusy(true);
     try {
-      await send("/gifts/" + gift.id + "/note", { note, version: gift.version }, "PATCH");
+      await send(
+        "/gifts/" + gift.id + "/note",
+        { note, paperReference: paperReference.trim() || null, version: gift.version },
+        "PATCH",
+      );
       setOpen(false);
       onSaved();
       toast.success(t("Saved"));
@@ -212,7 +221,15 @@ export function NoteEditor({ gift, onSaved }: { gift: Row; onSaved: () => void }
   }
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button
+        variant="outline"
+        onClick={() => {
+          setNote(String(gift.note || ""));
+          setPaperReference(String(gift.paper_reference || ""));
+          setError(null);
+          setOpen(true);
+        }}
+      >
         {t("Note")}
       </Button>
       {open && (
@@ -224,6 +241,13 @@ export function NoteEditor({ gift, onSaved }: { gift: Row; onSaved: () => void }
               void save();
             }}
           >
+            <Input
+              label={t("Paper record reference")}
+              placeholder={t("Book, page and line (optional)")}
+              maxLength={120}
+              value={paperReference}
+              onChange={(e) => setPaperReference(e.target.value)}
+            />
             <Input
               label={t("Note")}
               maxLength={500}

@@ -22,7 +22,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <Header />
-          <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+          <main className="min-w-0 flex-1 overflow-y-auto p-4 md:p-6 xl:p-8">
             <Suspense fallback={<Loading />}>{children}</Suspense>
             <Footer />
           </main>

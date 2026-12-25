@@ -2,11 +2,12 @@ server:
   port: 8080
   servlet:
     session:
-      timeout: ${SERVER_SERVLET_SESSION_TIMEOUT:30m}
+      timeout: ${SERVER_SERVLET_SESSION_TIMEOUT:24h}
       cookie:
         http-only: true
         same-site: lax
         secure: ${APP_SECURE_COOKIE:false}
+        max-age: ${APP_SESSION_COOKIE_MAX_AGE:24h}
 spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/chamnongdai}
@@ -30,4 +31,4 @@ app:
   chromium-path: ${APP_CHROMIUM_PATH:}
   chromium-no-sandbox: ${APP_CHROMIUM_NO_SANDBOX:false}
   allowed-origins: ${APP_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
-  session-absolute-timeout: ${APP_SESSION_ABSOLUTE_TIMEOUT:8h}
+  session-absolute-timeout: ${APP_SESSION_ABSOLUTE_TIMEOUT:24h}

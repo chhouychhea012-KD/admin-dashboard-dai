@@ -13,11 +13,13 @@ public class AccountController {
   private final Store s;
   private final Accounts accounts;
   private final PasswordEncoder encoder;
+  private final RoleAccess roles;
 
-  public AccountController(Store s, Accounts a, PasswordEncoder e) {
+  public AccountController(Store s, Accounts a, PasswordEncoder e, RoleAccess roles) {
     this.s = s;
     accounts = a;
     encoder = e;
+    this.roles = roles;
   }
 
   public record Profile(String name, String locale, String currency, long version) {}
@@ -32,11 +34,12 @@ public class AccountController {
       String locale) {}
 
   private Map<String, Object> safe(Account a) {
-    var m = new LinkedHashMap<>(AuthController.session(a));
+    var m = new LinkedHashMap<>(AuthController.session(a, roles));
     m.put("version", a.version);
     m.put("active", a.active);
     m.put("createdAt", a.createdAt);
     m.put("lastLoginAt", a.lastLoginAt);
+    m.put("deletedAt", a.deletedAt);
     return m;
   }
 
@@ -67,10 +70,11 @@ public class AccountController {
       @RequestParam(defaultValue = "") String q,
       @RequestParam(required = false) String role,
       @RequestParam(required = false) Boolean active,
+      @RequestParam(defaultValue = "false") boolean includeDeleted,
       @RequestParam(defaultValue = "name") String sort,
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "20") int size) {
-    s.identity.admin();
+    s.identity.require("USER_READ");
     if (page < 0 || size < 1 || size > 100 || page > 100000) throw Problem.bad("INVALID_PAGE");
     String order =
         switch (sort) {
@@ -82,6 +86,7 @@ public class AccountController {
         };
     String where = " where (strpos(lower(display_name),lower(?))>0 or strpos(email,lower(?))>0)";
     var args = new ArrayList<Object>(List.of(q, q));
+    if (!includeDeleted) where += " and deleted_at is null";
     if (role != null) {
       where += " and role=?";
       args.add(role(role));
@@ -114,7 +119,7 @@ public class AccountController {
 
   @GetMapping("/users/{id}")
   public Object user(@PathVariable UUID id) {
-    s.identity.admin();
+    s.identity.require("USER_READ");
     return safe(accounts.findById(id).orElseThrow(Problem::missing));
   }
 
@@ -125,8 +130,12 @@ public class AccountController {
   }
 
   private String role(String r) {
-    if (r == null || !Set.of("USER", "ADMIN").contains(r)) throw Problem.bad("INVALID_ROLE");
+    if (!roles.exists(r)) throw Problem.bad("INVALID_ROLE");
     return r;
+  }
+
+  private void grantable(String code) {
+    roles.grantable(code, s.identity.permissions(), s.identity.current().role);
   }
 
   private String secret() {
@@ -138,9 +147,15 @@ public class AccountController {
   @PostMapping("/users")
   @Transactional
   public Object create(@RequestBody UserInput p, HttpServletRequest req) {
-    if ("ADMIN".equals(p.role)) AuthController.requireReauth(req);
+    s.lock("admin-account-changes");
+    s.identity.require("USER_CREATE");
+    if (!"USER".equals(p.role)) {
+      s.identity.require("ROLE_ASSIGN");
+      AuthController.requireReauth(req);
+    }
+    grantable(role(p.role));
+    if (Boolean.FALSE.equals(p.active)) s.identity.require("USER_DISABLE");
     UUID actor = s.identity.current().id;
-    s.identity.admin();
     String email = email(p.email);
     s.lock("account-email:" + email);
     if (accounts.findByEmail(email).isPresent()) throw Problem.conflict("EMAIL_EXISTS");
@@ -148,6 +163,7 @@ public class AccountController {
     a.email = email;
     a.displayName = Store.text(p.name, 120, true);
     a.role = role(p.role);
+    a.active = p.active == null || p.active;
     if (p.locale != null && !Set.of("km", "en").contains(p.locale))
       throw Problem.bad("INVALID_INPUT");
     if (p.locale != null) a.locale = p.locale;
@@ -162,14 +178,21 @@ public class AccountController {
   @Transactional
   public Object edit(@PathVariable UUID id, @RequestBody UserInput p, HttpServletRequest req) {
     s.lock("admin-account-changes");
-    s.identity.admin();
+    s.identity.require("USER_UPDATE");
     AuthController.requireReauth(req);
     var a = accounts.findById(id).orElseThrow(Problem::missing);
+    if (a.deletedAt != null) throw Problem.conflict("ACCOUNT_DELETED");
+    grantable(a.role);
     if (p.version == null || a.version != p.version) throw Problem.conflict("STALE_VERSION");
     String role = role(p.role), email = email(p.email);
     boolean active = p.active == null ? a.active : p.active;
     UUID actor = s.owner();
-    if (id.equals(actor) && (!active || !role.equals("ADMIN")))
+    if (!a.role.equals(role)) {
+      s.identity.require("ROLE_ASSIGN");
+      grantable(role);
+    }
+    if (a.active != active) s.identity.require("USER_DISABLE");
+    if (id.equals(actor) && (!active || !role.equals(a.role)))
       throw Problem.conflict("SELF_CHANGE_BLOCKED");
     if (a.active
         && a.role.equals("ADMIN")
@@ -183,9 +206,13 @@ public class AccountController {
     a.displayName = Store.text(p.name, 120, true);
     a.role = role;
     a.active = active;
+    if (p.locale != null) {
+      if (!Set.of("km", "en").contains(p.locale)) throw Problem.bad("INVALID_INPUT");
+      a.locale = p.locale;
+    }
     if (revoke) a.credentialVersion++;
     accounts.save(a);
-    s.audit.write(null, actor, "SYSTEM_SECURITY", "ACCOUNT_UPDATED", "ACCOUNT", id);
+    s.audit.security(actor, "ACCOUNT_UPDATED", "ACCOUNT", id, Store.text(p.reason, 500, false));
     return safe(a);
   }
 
@@ -194,37 +221,65 @@ public class AccountController {
   @PostMapping("/users/{id}/reset-password")
   @Transactional
   public Object reset(@PathVariable UUID id, @RequestBody Reset p, HttpServletRequest req) {
-    s.identity.admin();
+    s.lock("admin-account-changes");
+    s.identity.require("USER_RESET_PASSWORD");
     AuthController.requireReauth(req);
     Store.text(p.reason, 500, true);
     var a = accounts.findById(id).orElseThrow(Problem::missing);
+    if (a.deletedAt != null) throw Problem.conflict("ACCOUNT_DELETED");
+    grantable(a.role);
     String temp = secret();
     a.passwordHash = encoder.encode(temp);
     a.mustChange = true;
     a.credentialVersion++;
     accounts.save(a);
-    s.audit.write(null, s.owner(), "SYSTEM_SECURITY", "PASSWORD_RESET", "ACCOUNT", id);
+    s.audit.security(s.owner(), "PASSWORD_RESET", "ACCOUNT", id, Store.text(p.reason, 500, true));
     return Map.of("temporaryPassword", temp);
   }
 
-  @GetMapping("/roles")
-  public Object roles() {
-    s.identity.admin();
-    return List.of(
-        Map.of(
-            "role",
-            "USER",
-            "permissions",
-            SecurityConfig.OWN,
-            "count",
-            accounts.countByRoleAndActiveTrue("USER")),
-        Map.of(
-            "role",
-            "ADMIN",
-            "permissions",
-            SecurityConfig.authorities("ADMIN").stream().map(x -> x.getAuthority()).toList(),
-            "count",
-            accounts.countByRoleAndActiveTrue("ADMIN")));
+  public record AccountAction(Long version, String reason) {}
+
+  @DeleteMapping("/users/{id}")
+  @Transactional
+  public Object delete(
+      @PathVariable UUID id, @RequestBody AccountAction p, HttpServletRequest req) {
+    s.lock("admin-account-changes");
+    s.identity.require("USER_DISABLE");
+    AuthController.requireReauth(req);
+    var a = accounts.findById(id).orElseThrow(Problem::missing);
+    grantable(a.role);
+    if (p.version == null || a.version != p.version) throw Problem.conflict("STALE_VERSION");
+    if (a.deletedAt != null) throw Problem.conflict("ACCOUNT_DELETED");
+    if (id.equals(s.owner())) throw Problem.conflict("SELF_CHANGE_BLOCKED");
+    if (a.active && a.role.equals("ADMIN") && accounts.countByRoleAndActiveTrue("ADMIN") <= 1)
+      throw Problem.conflict("LAST_ADMIN");
+    String reason = Store.text(p.reason, 500, true);
+    a.active = false;
+    a.deletedAt = java.time.Instant.now();
+    a.credentialVersion++;
+    accounts.save(a);
+    s.audit.security(s.owner(), "ACCOUNT_DELETED", "ACCOUNT", id, reason);
+    return safe(a);
+  }
+
+  @PostMapping("/users/{id}/restore")
+  @Transactional
+  public Object restore(
+      @PathVariable UUID id, @RequestBody AccountAction p, HttpServletRequest req) {
+    s.lock("admin-account-changes");
+    s.identity.require("USER_DISABLE");
+    AuthController.requireReauth(req);
+    var a = accounts.findById(id).orElseThrow(Problem::missing);
+    grantable(a.role);
+    if (p.version == null || a.version != p.version) throw Problem.conflict("STALE_VERSION");
+    if (a.deletedAt == null) throw Problem.conflict("ACCOUNT_NOT_DELETED");
+    String reason = Store.text(p.reason, 500, true);
+    a.deletedAt = null;
+    a.active = true;
+    a.credentialVersion++;
+    accounts.save(a);
+    s.audit.security(s.owner(), "ACCOUNT_RESTORED", "ACCOUNT", id, reason);
+    return safe(a);
   }
 
   @GetMapping("/my-activity")
@@ -248,8 +303,22 @@ public class AccountController {
       @RequestParam(required = false) java.time.LocalDate endDate,
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "20") int size) {
-    s.identity.admin();
+    s.identity.require("SYSTEM_AUDIT_READ");
     return activity(true, q, type, result, startDate, endDate, page, size);
+  }
+
+  @GetMapping({"/audit/{id}", "/my-activity/{id}"})
+  public Object event(@PathVariable UUID id, HttpServletRequest req) {
+    boolean system = req.getRequestURI().startsWith("/api/v1/audit/");
+    s.identity.require(system ? "SYSTEM_AUDIT_READ" : "OWN_AUDIT_READ");
+    return system
+        ? s.one(
+            "select t.*,u.display_name as actor_name from audit_events t left join users u on u.id=t.actor_id where t.id=? and t.audience='SYSTEM_SECURITY'",
+            id)
+        : s.one(
+            "select t.*,u.display_name as actor_name from audit_events t left join users u on u.id=t.actor_id where t.id=? and t.audience='OWN_LEDGER' and t.owner_id=?",
+            id,
+            s.owner());
   }
 
   private Object activity(

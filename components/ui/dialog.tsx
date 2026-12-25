@@ -1,20 +1,29 @@
 "use client";
-import { useRef, useEffect, useState, type ReactNode } from "react";
+import { useId, useRef, useEffect, useState, type ReactNode } from "react";
 import { Button, Input } from "@/components/ui";
+import { X } from "lucide-react";
 export function Dialog({
   title,
   children,
   onClose,
   side = false,
   wide = false,
+  large = false,
+  description,
+  closeLabel = "Close",
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   side?: boolean;
   wide?: boolean;
+  large?: boolean;
+  description?: string;
+  closeLabel?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -23,25 +32,45 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      aria-label={title}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       onCancel={onClose}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
       className={
-        "bg-card text-foreground shadow-modal " +
-        (wide ? "w-[92vw] " : "w-[min(92vw,30rem)] ") +
-        (side ? "ml-auto mr-0 h-dvh max-h-dvh" : "m-auto rounded-xl")
+        "overflow-hidden border border-border bg-card text-foreground shadow-modal focus:outline-none " +
+        (side
+          ? "ml-auto mr-0 h-dvh max-h-dvh w-[calc(100vw-1rem)] max-w-md"
+          : "m-auto max-h-[90dvh] w-[calc(100vw-1.5rem)] rounded-xl sm:w-[calc(100vw-3rem)] " +
+            (large ? "max-w-[46rem]" : wide ? "max-w-[38rem]" : "max-w-[28rem]"))
       }
     >
-      <div className="p-6 space-y-4">
-        <div className="flex justify-between items-center">
-          <h2 className="font-semibold">{title}</h2>
-          <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
-            ×
+      <div className={side ? "flex h-full flex-col" : "flex max-h-[calc(90dvh-2px)] flex-col"}>
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-6">
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-lg font-semibold">
+              {title}
+            </h2>
+            {description && (
+              <p id={descriptionId} className="mt-1 text-sm text-muted-foreground">
+                {description}
+              </p>
+            )}
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={closeLabel}
+            onClick={onClose}
+          >
+            <X className="size-4" />
           </Button>
         </div>
-        {children}
+        <div className="min-h-0 overflow-y-auto p-4 sm:p-6 [&_input:not([type=checkbox]):not([type=file])]:min-h-11 [&_select]:min-h-11">
+          {children}
+        </div>
       </div>
     </dialog>
   );

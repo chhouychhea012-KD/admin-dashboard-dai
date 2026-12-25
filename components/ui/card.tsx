@@ -34,7 +34,7 @@ export function CardTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     // h2 sits directly under the page's h1 so heading levels never skip
-    <h2 className={cn("text-sm font-semibold leading-none", className)} {...props}>
+    <h2 className={cn("text-base font-semibold", className)} {...props}>
       {children}
     </h2>
   );

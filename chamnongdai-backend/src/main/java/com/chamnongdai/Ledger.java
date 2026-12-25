@@ -1,5 +1,6 @@
 package com.chamnongdai;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.*;
 import java.security.MessageDigest;
@@ -29,7 +30,35 @@ public class Ledger {
       String paymentMethod,
       String note,
       boolean confirmDuplicate,
-      boolean confirmDateMismatch) {}
+      boolean confirmDateMismatch,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String paperReference) {
+    public Gift(
+        UUID personId,
+        UUID ceremonyId,
+        LocalDate giftDate,
+        String direction,
+        String amount,
+        String currency,
+        boolean expectReturn,
+        String paymentMethod,
+        String note,
+        boolean confirmDuplicate,
+        boolean confirmDateMismatch) {
+      this(
+          personId,
+          ceremonyId,
+          giftDate,
+          direction,
+          amount,
+          currency,
+          expectReturn,
+          paymentMethod,
+          note,
+          confirmDuplicate,
+          confirmDateMismatch,
+          null);
+    }
+  }
 
   public record ReturnGift(
       LocalDate giftDate,
@@ -38,7 +67,19 @@ public class Ledger {
       String paymentMethod,
       String note,
       long version,
-      boolean confirmDateMismatch) {}
+      boolean confirmDateMismatch,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String paperReference) {
+    public ReturnGift(
+        LocalDate giftDate,
+        String amount,
+        UUID ceremonyId,
+        String paymentMethod,
+        String note,
+        long version,
+        boolean confirmDateMismatch) {
+      this(giftDate, amount, ceremonyId, paymentMethod, note, version, confirmDateMismatch, null);
+    }
+  }
 
   public static BigDecimal money(String raw, String currency) {
     if (!Set.of("USD", "KHR").contains(currency == null ? "" : currency) || raw == null)
@@ -124,7 +165,11 @@ public class Ledger {
 
   @Transactional
   public Map<String, Object> create(Gift g, UUID key) {
-    UUID old = replay("gift", key, g);
+    return create(g, key, "gift");
+  }
+
+  private Map<String, Object> create(Gift g, UUID key, String action) {
+    UUID old = replay(action, key, g);
     if (old != null) return gift(old);
     date(g.giftDate);
     if (g.personId == null
@@ -164,7 +209,8 @@ public class Ledger {
             (String) person.get("village"),
             title,
             method(g.paymentMethod),
-            Store.text(g.note, 500, false));
+            Store.text(g.note, 500, false),
+            Store.text(g.paperReference, 120, false));
     if (g.expectReturn)
       s.db.update(
           "insert into obligations(id,owner_id,original_id,person_id,kind,currency,expected) values(?,?,?,?,?,?,?)",
@@ -175,7 +221,7 @@ public class Ledger {
           g.direction.equals("GIVEN") ? "RECEIVABLE" : "PAYABLE",
           g.currency,
           amount);
-    remember("gift", key, g, id);
+    remember(action, key, g, id);
     s.audit.own(owner, "GIFT_CREATED", "GIFT", id);
     return gift(id);
   }
@@ -195,11 +241,12 @@ public class Ledger {
       String village,
       String title,
       String method,
-      String note) {
+      String note,
+      String paperReference) {
     UUID id = UUID.randomUUID();
     String ref = "G-" + id.toString().replace("-", "").substring(0, 20).toUpperCase(Locale.ROOT);
     s.db.update(
-        "insert into gifts(id,owner_id,reference,person_id,ceremony_id,obligation_id,direction,purpose,amount,currency,gift_date,expect_return,person_name,village,ceremony_title,payment_method,note) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "insert into gifts(id,owner_id,reference,person_id,ceremony_id,obligation_id,direction,purpose,amount,currency,gift_date,expect_return,person_name,village,ceremony_title,payment_method,note,paper_reference) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         id,
         owner,
         ref,
@@ -216,13 +263,17 @@ public class Ledger {
         village,
         title,
         method,
-        note);
+        note,
+        paperReference);
     return id;
   }
 
   @Transactional
   public Map<String, Object> recordReturn(UUID id, ReturnGift g, UUID key) {
-    String action = "return:" + id;
+    return recordReturn(id, g, key, "return:" + id);
+  }
+
+  private Map<String, Object> recordReturn(UUID id, ReturnGift g, UUID key, String action) {
     UUID old = replay(action, key, g);
     if (old != null) return gift(old);
     var o = obligation(id, true);
@@ -254,7 +305,8 @@ public class Ledger {
             (String) o.get("village"),
             ceremony(g.ceremonyId, g.giftDate, g.confirmDateMismatch),
             method(g.paymentMethod),
-            Store.text(g.note, 500, false));
+            Store.text(g.note, 500, false),
+            Store.text(g.paperReference, 120, false));
     bump(id);
     remember(action, key, g, gift);
     s.audit.own(s.owner(), "RETURN_RECORDED", "GIFT", gift);
@@ -345,7 +397,7 @@ public class Ledger {
     UUID old = replay("correct:" + id, key, List.of(reason, replacement));
     if (old != null) return gift(old);
     reverse(id, reason);
-    var result = create(replacement, key);
+    var result = create(replacement, key, "correct-replacement:" + id);
     remember("correct:" + id, key, List.of(reason, replacement), (UUID) result.get("id"));
     return result;
   }
@@ -370,18 +422,22 @@ public class Ledger {
             replacement.paymentMethod,
             replacement.note,
             ((Number) current.get("version")).longValue(),
-            replacement.confirmDateMismatch);
-    var result = recordReturn(obligationId, adjusted, key);
+            replacement.confirmDateMismatch,
+            replacement.paperReference);
+    var result = recordReturn(obligationId, adjusted, key, "correct-return-replacement:" + id);
     remember(action, key, List.of(reason, replacement), (UUID) result.get("id"));
     return result;
   }
 
   @Transactional
-  public Object note(UUID id, String note, long version) {
+  public Object note(
+      UUID id, String note, long version, boolean updateReference, String paperReference) {
     int n =
         s.db.update(
-            "update gifts set note=?,version=version+1 where owner_id=? and id=? and version=?",
+            "update gifts set note=?,paper_reference=case when ? then ? else paper_reference end,version=version+1 where owner_id=? and id=? and version=?",
             Store.text(note, 500, false),
+            updateReference,
+            Store.text(paperReference, 120, false),
             s.owner(),
             id,
             version);

@@ -2,11 +2,12 @@ import { siteConfig } from "@/config/site";
 import { Providers } from "@/components/providers";
 import { LocaleProvider } from "@/components/cham/locale";
 import { cookies } from "next/headers";
+import { SIDEBAR_COLLAPSED_COOKIE } from "@/store/sidebar-preference";
 import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
-import "@fontsource/noto-sans-khmer/400.css";
-import "@fontsource/noto-sans-khmer/600.css";
+import "@fontsource/battambang/khmer-400.css";
+import "@fontsource/battambang/khmer-700.css";
 import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -21,7 +22,9 @@ export const viewport: Viewport = {
   ],
 };
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const locale = (await cookies()).get("cnd-locale")?.value === "en" ? "en" : "km";
+  const cookieStore = await cookies();
+  const locale = cookieStore.get("cnd-locale")?.value === "en" ? "en" : "km";
+  const sidebarCollapsed = cookieStore.get(SIDEBAR_COLLAPSED_COOKIE)?.value === "true";
   return (
     <html
       lang={locale}
@@ -29,7 +32,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       className={GeistSans.variable + " " + GeistMono.variable}
     >
       <body className="min-h-screen antialiased">
-        <Providers>
+        <Providers initialSidebarCollapsed={sidebarCollapsed}>
           <LocaleProvider initial={locale}>{children}</LocaleProvider>
         </Providers>
       </body>

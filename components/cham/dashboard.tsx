@@ -2,22 +2,30 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from "recharts";
+  Activity,
+  ArrowDownLeft,
+  ArrowUpRight,
+  CalendarDays,
+  CheckCheck,
+  Coins,
+  FileBarChart,
+  Gift,
+  HandCoins,
+  HeartHandshake,
+  LineChart,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { useLocale } from "./locale";
 import { useResource } from "./use-resource";
 import { Panel, ErrorNotice, fieldNames, statusLabel, display } from "./shared";
 import { SelectField } from "./forms";
 import { Input } from "@/components/ui/input";
+import { GradientCard } from "@/components/ui/gradient-card";
+import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/layout/page-header";
 import { businessDate, type Row } from "@/lib/cham/api";
+import { ChartCard, CashGraph, StateGraph, type CashPoint } from "./analytics-charts";
 
 type Cash = { currency: string; direction: string; amount: string; count: number };
 type Obl = {
@@ -34,13 +42,15 @@ type Summary = {
   outstanding: Omit<Obl, "state">[];
   people: number;
 };
+type Trend = { month: string; currency: string; direction: string; amount: string; count: number };
+
 function formatMoney(value: string) {
   const [whole, fraction] = String(value).split(".");
   return BigInt(whole).toLocaleString() + (fraction ? "." + fraction : "");
 }
-type Trend = { month: string; currency: string; direction: string; amount: string };
+
 export function Dashboard() {
-  const { t } = useLocale();
+  const { t, session } = useLocale();
   const [period, setPeriod] = useState("month");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -55,11 +65,13 @@ export function Dashboard() {
     a = start;
     b = end;
   }
+  const valid = !a || !b || a <= b;
   const params = new URLSearchParams();
   if (a) params.set("startDate", a);
   if (b) params.set("endDate", b);
-  const suffix = params.size ? "?" + params : "";
-  const summary = useResource<Summary>("/dashboard/summary" + suffix);
+  const summary = useResource<Summary>(
+    valid ? "/dashboard/summary" + (params.size ? "?" + params : "") : null,
+  );
   const trendParams = new URLSearchParams(params);
   trendParams.set(
     "bucket",
@@ -68,39 +80,83 @@ export function Dashboard() {
       ? "day"
       : "month",
   );
-  const trend = useResource<Trend[]>("/dashboard/trend?" + trendParams);
+  const trend = useResource<Trend[]>(valid ? "/dashboard/trend?" + trendParams : null);
   const recent = useResource<Row[]>("/dashboard/recent");
   const attention = useResource<Row[]>("/dashboard/attention");
-  const points = new Map<string, { month: string; GIVEN: number; RECEIVED: number }>();
+  const points = new Map<string, CashPoint>();
   for (const row of trend.data || []) {
     if (row.currency !== currency) continue;
-    const p = points.get(row.month) || { month: row.month, GIVEN: 0, RECEIVED: 0 };
-    if (row.direction === "GIVEN") p.GIVEN = Number(row.amount);
-    else p.RECEIVED = Number(row.amount);
+    const p = points.get(row.month) || {
+      period: row.month,
+      given: 0,
+      received: 0,
+      net: 0,
+      count: 0,
+    };
+    if (row.direction === "GIVEN") p.given = Number(row.amount);
+    else p.received = Number(row.amount);
+    p.count = (p.count || 0) + Number(row.count || 0);
+    p.net = p.received - p.given;
     points.set(row.month, p);
   }
+  const chartPoints = [...points.values()].sort((x, y) => x.period.localeCompare(y.period));
   const data = summary.data;
-  const cards: [string, string][] = [
-    ["Cash given", "GIVEN"],
-    ["Cash received", "RECEIVED"],
-    ["Payable Contributions", "PAYABLE"],
-    ["Receivable Contributions", "RECEIVABLE"],
+  const cards = [
+    {
+      label: "Cash given",
+      key: "GIVEN",
+      variant: "primary" as const,
+      icon: <ArrowUpRight className="h-4 w-4" />,
+    },
+    {
+      label: "Cash received",
+      key: "RECEIVED",
+      variant: "success" as const,
+      icon: <ArrowDownLeft className="h-4 w-4" />,
+    },
+    {
+      label: "Payable Contributions",
+      key: "PAYABLE",
+      variant: "sunset" as const,
+      icon: <Wallet className="h-4 w-4" />,
+    },
+    {
+      label: "Receivable Contributions",
+      key: "RECEIVABLE",
+      variant: "ocean" as const,
+      icon: <HandCoins className="h-4 w-4" />,
+    },
+  ];
+  const states = (data?.obligations || [])
+    .filter((r) => r.currency === currency)
+    .map((r) => ({
+      label: t(statusLabel(r.kind)) + " · " + t(statusLabel(r.state)),
+      value: Number(r.count),
+    }));
+  const shortcuts = [
+    { href: "/gifts/new", label: "Add Gift", icon: Gift },
+    { href: "/people", label: "People", icon: Users },
+    { href: "/ceremonies", label: "Ceremonies", icon: CalendarDays },
+    { href: "/reports", label: "Reports", icon: FileBarChart },
   ];
   return (
     <div className="space-y-6">
       <PageHeader
         title={t("Dashboard")}
+        description={t("Overview of contributions and current activity.")}
         actions={
-          <Link
-            href="/gifts/new"
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-          >
-            {t("Add Gift")}
-          </Link>
+          session?.permissions.includes("LEDGER_WRITE") && (
+            <Link
+              href="/gifts/new"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+            >
+              {t("Add Gift")}
+            </Link>
+          )
         }
       />
-      <Panel>
-        <div className="grid gap-4 sm:grid-cols-3">
+      <Panel className="w-full min-w-0 max-w-none">
+        <div className="filter-grid">
           <SelectField
             label={t("Date")}
             value={period}
@@ -140,113 +196,125 @@ export function Dashboard() {
             ]}
           />
         </div>
+        {!valid && (
+          <p role="alert" className="mt-2 text-sm text-destructive">
+            {t("Invalid date range")}
+          </p>
+        )}
       </Panel>
       <ErrorNotice error={summary.error} retry={summary.refresh} />
-      {summary.loading ? (
-        <p>{t("Loading")}</p>
-      ) : (
-        data && (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {cards.map(([label, k]) => {
-              const cash = k === "GIVEN" || k === "RECEIVED";
-              const amount = cash
-                ? data.cash.find((r) => r.currency === currency && r.direction === k)?.amount || "0"
-                : data.outstanding.find((r) => r.currency === currency && r.kind === k)?.amount ||
-                  "0";
-              return (
-                <Panel key={k}>
-                  <p className="text-sm text-muted-foreground">
-                    {t(label)}
-                    {!cash && <span className="block text-xs">{t("Current outstanding")}</span>}
-                  </p>
-                  <p className="mt-2 text-2xl font-semibold tabular-nums">
-                    {formatMoney(amount)} <span className="text-sm">{currency}</span>
-                  </p>
-                </Panel>
-              );
-            })}
-            <Panel>
+      <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.map((c) => {
+          const cash = c.key === "GIVEN" || c.key === "RECEIVED";
+          const amount = cash
+            ? data?.cash.find((r) => r.currency === currency && r.direction === c.key)?.amount
+            : data?.outstanding.find((r) => r.currency === currency && r.kind === c.key)?.amount;
+          return (
+            <GradientCard
+              key={c.key}
+              title={t(c.label)}
+              value={data ? formatMoney(amount || "0") + " " + currency : "—"}
+              variant={c.variant}
+              icon={c.icon}
+              description={t(cash ? "Selected period" : "Current outstanding")}
+            />
+          );
+        })}
+      </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {shortcuts
+          .filter(({ href }) => {
+            const permission =
+              href === "/gifts/new"
+                ? "LEDGER_WRITE"
+                : href === "/people"
+                  ? "CONTACT_READ"
+                  : href === "/ceremonies"
+                    ? "CEREMONY_READ"
+                    : "REPORT_READ";
+            return session?.permissions.includes(permission);
+          })
+          .map(({ href, label, icon: Icon }) => (
+            <Link key={href} href={href}>
+              <Card className="h-full transition hover:border-primary/30 hover:shadow-dropdown">
+                <CardContent className="flex items-center gap-3 py-4">
+                  <span className="rounded-lg bg-primary/10 p-2 text-primary">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="text-sm font-semibold">{t(label)}</span>
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
+      </div>
+      <ErrorNotice error={trend.error} retry={trend.refresh} />
+      <div className="grid gap-6 lg:grid-cols-7">
+        <ChartCard
+          title={t("Cash movements") + " · " + currency}
+          icon={<Coins className="h-4 w-4 text-primary" />}
+          href={
+            session?.permissions.includes("REPORT_READ")
+              ? "/reports?type=CASH&currency=" +
+                currency +
+                (a ? "&startDate=" + a : "") +
+                (b ? "&endDate=" + b : "")
+              : undefined
+          }
+          className="lg:col-span-4"
+        >
+          <CashGraph points={chartPoints} currency={currency} mode="area" />
+        </ChartCard>
+        <ChartCard
+          title={t("Gift count")}
+          icon={<Activity className="h-4 w-4 text-primary" />}
+          href="/gifts"
+          className="lg:col-span-3"
+        >
+          <CashGraph points={chartPoints} currency={currency} mode="bar" />
+        </ChartCard>
+      </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <ChartCard
+          title={t("Obligation status") + " · " + currency}
+          icon={<HeartHandshake className="h-4 w-4 text-success" />}
+        >
+          <StateGraph points={states} label={t("Obligation status")} />
+          <p className="mt-2 text-xs text-muted-foreground">{t("Current status")}</p>
+        </ChartCard>
+        <ChartCard
+          title={t("Net cash flow") + " · " + currency}
+          icon={<LineChart className="h-4 w-4 text-primary" />}
+          href={session?.permissions.includes("REPORT_READ") ? "/reports" : undefined}
+        >
+          <CashGraph points={chartPoints} currency={currency} mode="line" />
+        </ChartCard>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Panel>
+          <div className="flex items-center gap-3">
+            <Users className="h-5 w-5 text-primary" />
+            <div>
               <p className="text-sm text-muted-foreground">{t("People count")}</p>
-              <p className="mt-2 text-2xl font-semibold">{data.people}</p>
-            </Panel>
-            <Panel>
+              <p className="text-xl font-semibold">{data?.people ?? "—"}</p>
+            </div>
+          </div>
+        </Panel>
+        <Panel>
+          <div className="flex items-center gap-3">
+            <CheckCheck className="h-5 w-5 text-success" />
+            <div>
               <p className="text-sm text-muted-foreground">{t("Settled count")}</p>
-              <p className="mt-2 text-2xl font-semibold">
-                {data.obligations
-                  .filter((r) => r.state === "SETTLED")
-                  .reduce((n, r) => n + r.count, 0)}
+              <p className="text-xl font-semibold">
+                {data
+                  ? data.obligations
+                      .filter((r) => r.state === "SETTLED")
+                      .reduce((n, r) => n + Number(r.count), 0)
+                  : "—"}
               </p>
-            </Panel>
+            </div>
           </div>
-        )
-      )}
-      <Panel>
-        <h2 className="mb-4 font-semibold">
-          {t("Cash movements")} · {currency}
-        </h2>
-        <ErrorNotice error={trend.error} retry={trend.refresh} />
-        {trend.loading ? (
-          <p>{t("Loading")}</p>
-        ) : points.size ? (
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={[...points.values()]}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="month" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
-                <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
-                <Tooltip
-                  contentStyle={{ background: "var(--card)", borderColor: "var(--border)" }}
-                />
-                <Legend />
-                <Bar
-                  dataKey="GIVEN"
-                  name={t("Given")}
-                  fill="var(--chart-1)"
-                  radius={[4, 4, 0, 0]}
-                />
-                <Bar
-                  dataKey="RECEIVED"
-                  name={t("Received")}
-                  fill="var(--chart-2)"
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        ) : (
-          <p className="py-8 text-muted-foreground">{t("No records")}</p>
-        )}
-      </Panel>
-      <Panel>
-        <h2 className="mb-3 font-semibold">
-          {t("Outstanding distribution")} · {currency}
-        </h2>
-        {data?.obligations.some(
-          (r) => r.currency === currency && ["OPEN", "PARTIAL"].includes(r.state),
-        ) ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {data.obligations
-              .filter((r) => r.currency === currency && ["OPEN", "PARTIAL"].includes(r.state))
-              .map((r) => (
-                <div key={r.kind + r.state} className="rounded-lg bg-muted p-3 text-sm">
-                  <p>
-                    {t(statusLabel(r.kind))} · {t(statusLabel(r.state))}
-                  </p>
-                  <p className="font-semibold">
-                    {formatMoney(r.amount)} {currency} · {r.count} {t("Records")}
-                  </p>
-                  <p className="text-muted-foreground">
-                    {r.people} {t("People")}
-                  </p>
-                </div>
-              ))}
-          </div>
-        ) : summary.loading ? (
-          <p>{t("Loading")}</p>
-        ) : summary.error ? null : (
-          <p>{t("No records")}</p>
-        )}
-      </Panel>
+        </Panel>
+      </div>
       <Panel>
         <h2 className="mb-4 font-semibold">{t("Recent records")}</h2>
         <ErrorNotice error={recent.error} retry={recent.refresh} />
@@ -256,7 +324,7 @@ export function Dashboard() {
           <p className="text-muted-foreground">{t("No records")}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="data-table w-full text-left text-sm">
+            <table className="data-table mobile-rows w-full text-left text-sm">
               <thead>
                 <tr>
                   {[
@@ -289,13 +357,13 @@ export function Dashboard() {
                       "amount",
                       "currency",
                     ].map((k) => (
-                      <td key={k} className="px-3 py-2">
+                      <td key={k} data-label={t(fieldNames[k])} className="px-3 py-2">
                         {["direction", "purpose", "linked_state"].includes(k)
                           ? t(statusLabel(r[k]))
                           : display(r[k])}
                       </td>
                     ))}
-                    <td>
+                    <td data-label={t("Actions")}>
                       <Link className="text-primary" href={"/gifts/" + r.id}>
                         {t("View")}
                       </Link>
@@ -315,33 +383,17 @@ export function Dashboard() {
         {attention.loading ? (
           <p>{t("Loading")}</p>
         ) : !attention.data?.length ? (
-          <p>{t("No records")}</p>
+          <p className="text-muted-foreground">{t("No records")}</p>
         ) : (
           attention.data.map((r) => (
             <p key={String(r.id)} className="py-2 text-sm">
-              <Link href={"/obligations/" + r.id} className="text-primary">
+              <Link href={"/obligations/" + r.id} className="text-primary hover:underline">
                 {display(r.person_name)} · {t(statusLabel(r.kind))} · {display(r.remaining)}{" "}
                 {display(r.currency)}
               </Link>
             </p>
           ))
         )}
-      </Panel>
-      <Panel>
-        <h2 className="mb-3 font-semibold">{t("Quick actions")}</h2>
-        <div className="flex flex-wrap gap-4">
-          {[
-            ["/gifts/new", "Add Gift"],
-            ["/people/new", "Add Person"],
-            ["/ceremonies/new", "Add Ceremony"],
-            ["/obligations/receivable", "Record Return"],
-            ["/reports", "Reports"],
-          ].map(([href, label]) => (
-            <Link key={href} className="text-sm text-primary hover:underline" href={href}>
-              {t(label)}
-            </Link>
-          ))}
-        </div>
       </Panel>
     </div>
   );
