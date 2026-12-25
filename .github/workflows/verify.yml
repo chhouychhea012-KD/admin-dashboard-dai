@@ -7,6 +7,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     services:
       postgres:
         image: postgres:16-alpine
@@ -27,11 +30,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
           cache: maven
+          cache-dependency-path: backend/pom.xml
       - name: Install frontend
         run: npm ci
       - name: Frontend checks
@@ -51,7 +56,7 @@ jobs:
           test -n "$CND_TEST_CHROMIUM"
           bash ./mvnw -B -ntp verify
           bash ./mvnw -B -ntp spotless:check
-        working-directory: chamnongdai-backend
+        working-directory: backend
       - name: Start isolated test deployment
         run: |
           export CND_E2E_ADMIN_EMAIL=ci-admin@example.test
@@ -69,7 +74,7 @@ jobs:
           export SPRING_DATASOURCE_PASSWORD=ci-only-database-password
           export APP_CHROMIUM_PATH="$(command -v google-chrome)"
           export APP_CHROMIUM_NO_SANDBOX=true
-          java -jar chamnongdai-backend/target/chamnongdai-backend-0.1.0.jar > backend-qa.log 2>&1 &
+          java -jar ../backend/target/chamnongdai-backend-0.1.0.jar > backend-qa.log 2>&1 &
           npm run start > frontend-qa.log 2>&1 &
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8080/api/v1/auth/csrf >/dev/null && curl -fsS http://127.0.0.1:3000/auth/card/login >/dev/null; then exit 0; fi
@@ -87,6 +92,6 @@ jobs:
         with:
           name: browser-test-report
           path: |
-            playwright-report
-            test-results
+            frontend/playwright-report
+            frontend/test-results
           retention-days: 7

@@ -4,31 +4,34 @@ Guide for AI coding assistants (Claude Code, Cursor, Copilot, Codex and others) 
 
 ## Project
 
-Admin dashboard template on Next.js 16 (App Router), React 19, TypeScript (strict) and Tailwind CSS v4. No backend: all data is typed mock data, ready to swap for real API calls.
+ChamNongDai uses Next.js 16, React 19, TypeScript and Tailwind CSS v4 in `frontend/`. The Spring Boot API, Java 21, Flyway migrations and PostgreSQL integration live in `backend/`. Run Docker Compose from the repository root.
 
 ## Commands
 
 | Command          | Purpose                             |
 | ---------------- | ----------------------------------- |
-| `yarn dev`       | Dev server on http://localhost:3000 |
-| `yarn build`     | Production build                    |
-| `yarn lint`      | ESLint                              |
-| `yarn typecheck` | `tsc --noEmit`                      |
-| `yarn format`    | Prettier                            |
+| `npm run dev`       | Frontend dev server on http://localhost:3000 |
+| `npm run build`     | Frontend production build                    |
+| `npm run lint`      | ESLint                                       |
+| `npm run typecheck` | TypeScript checking                          |
+| `./mvnw verify`      | Backend tests and build                      |
 
-Run `yarn lint` and `yarn typecheck` after every change.
+Run frontend lint and typecheck after every change. Run frontend commands in `frontend/` and Maven commands in `backend/`.
 
 ## Where things live
+
+Paths below are relative to `frontend/`.
 
 - `app/(admin)/` admin pages, all wrapped by the sidebar and header layout
 - `app/(auth)/` authentication screens with their own centered layout
 - `config/navigation.ts` the sidebar menu; the breadcrumb and `sitemap.xml` are generated from it
-- `config/site.ts` site name, URL, author and the demo user
+- `config/site.ts` site name, URL and author
 - `components/ui/` primitives: `Button`, `Card`, `Input`, `Select`, `Textarea`, `Checkbox`, `Badge`, `Avatar`, `Skeleton`, `EmptyState` and more
 - `components/layout/` sidebar, header, user menu, breadcrumb, footer
 - `lib/chart-theme.ts` chart colors, tooltip and axis styles for Recharts
 - `app/globals.css` all design tokens (colors, radius, shadows, chart palette, type scale)
-- `data/` typed mock data; many pages also keep small demo arrays at the top of their file
+- `lib/cham/` API client, session types and translations
+- `../backend/src/` API, migrations and tests
 
 ## Conventions
 

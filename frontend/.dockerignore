@@ -1,7 +1,6 @@
 .git
 .next
 node_modules
-chamnongdai-backend/target
 .env*
 !.env.example
 playwright-report
@@ -10,7 +9,6 @@ test-results
 
 
 
-chamnongdai-backend
 docs
 scripts
 .gitignore

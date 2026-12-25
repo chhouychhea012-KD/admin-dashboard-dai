@@ -452,7 +452,7 @@ test("reports, responsive navigation, and theme", async ({ request, page }, info
   await page.getByRole("button", { name: "Toggle theme" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   if (process.env.CND_CAPTURE === "1") {
-    const dir = "docs/screenshots";
+    const dir = "../docs/screenshots";
     await mkdir(dir, { recursive: true });
     await page.screenshot({
       path: dir + "/dashboard-" + info.project.name + "-dark.png",
@@ -665,9 +665,9 @@ test("language persists and failed saves preserve the form", async ({ request, p
   await page.reload();
   await expect(page.getByRole("heading", { name: "ផ្ទាំងគ្រប់គ្រង" })).toBeVisible();
   if (process.env.CND_CAPTURE === "1") {
-    await mkdir("docs/screenshots", { recursive: true });
+    await mkdir("../docs/screenshots", { recursive: true });
     await page.screenshot({
-      path: "docs/screenshots/dashboard-" + test.info().project.name + "-khmer.png",
+      path: "../docs/screenshots/dashboard-" + test.info().project.name + "-khmer.png",
       fullPage: true,
     });
   }
@@ -728,7 +728,7 @@ test("dashboard and report charts use scoped currency data", async ({ request, p
     page.getByRole("img", { name: "Obligation status" }).locator(".recharts-bar"),
   ).toHaveCount(1);
   if (process.env.CND_CAPTURE === "1") {
-    await mkdir("docs/screenshots", { recursive: true });
+    await mkdir("../docs/screenshots", { recursive: true });
     await page.getByLabel("Date", { exact: true }).selectOption("custom");
     await page.getByLabel("Start date", { exact: true }).fill(date(2));
     await page.getByLabel("End date", { exact: true }).fill(date(0));
@@ -737,7 +737,7 @@ test("dashboard and report charts use scoped currency data", async ({ request, p
     await cash.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await page.waitForTimeout(2000);
     await page.screenshot({
-      path: "docs/screenshots/dashboard-charts-" + info.project.name + ".png",
+      path: "../docs/screenshots/dashboard-charts-" + info.project.name + ".png",
     });
   }
   await page.getByRole("link", { name: "View details" }).first().click();
@@ -762,7 +762,7 @@ test("dashboard and report charts use scoped currency data", async ({ request, p
       .evaluate((el) => el.scrollIntoView({ block: "center" }));
     await page.waitForTimeout(2000);
     await page.screenshot({
-      path: "docs/screenshots/report-charts-" + info.project.name + ".png",
+      path: "../docs/screenshots/report-charts-" + info.project.name + ".png",
     });
   }
 });

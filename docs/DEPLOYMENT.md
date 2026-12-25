@@ -1,55 +1,11 @@
 # Deployment
 
-The template is a standard Next.js application and can be deployed to any host
-that supports Node.js. Because all demo data is local, no environment variables
-are required for a default deployment.
+## Docker Compose
 
-## Build + start (any Node host)
+Run `docker compose up --build -d` from the repository root after configuring `.env`. Compose builds `frontend/` and `backend/` and starts PostgreSQL with a persistent volume. See the [root README](../README.md) for initial provisioning.
 
-```bash
-yarn install
-yarn build
-yarn start        # production server on :3000
-```
+## Production considerations
 
-Make sure the host uses **Node 20+**.
+Terminate TLS at a trusted reverse proxy. Set `APP_SECURE_COOKIE=true` and `APP_ALLOWED_ORIGINS` to the exact public origin. Keep the API and PostgreSQL private. Configure `NEXT_SERVER_API_BASE_URL` for the frontend at build and runtime so it can reach the API. Remove bootstrap credentials after provisioning and store secrets outside source control.
 
-## Vercel (recommended)
-
-1. Push the repository to Git.
-2. Import the repo in Vercel.
-3. Framework preset: **Next.js** (auto-detected).
-4. Build command: `yarn build`. Leave the output directory as Next.js default.
-
-## Netlify
-
-- Build command: `yarn build`
-- Publish directory: (leave default — Next.js on Netlify uses the Netlify Next plugin)
-
-## Docker (self-hosting)
-
-Example `Dockerfile` at the project root:
-
-```dockerfile
-FROM node:20-alpine AS build
-WORKDIR /app
-COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile
-COPY . .
-RUN yarn build
-
-FROM node:20-alpine
-WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=build /app/.next ./.next
-COPY --from=build /app/public ./public
-COPY --from=build /app/package.json ./
-RUN yarn install --production --frozen-lockfile
-EXPOSE 3000
-CMD ["yarn", "start"]
-```
-
-## Health check
-
-After deploy, visit `/dashboard`. It returns a static-generated page (all 149
-routes are statically prerendered), so p95 CDN caching is effective by default.
+Back up the database and test restoration in an isolated database. The scripts in `scripts/` require PowerShell and the `age` CLI. Follow the [release checklist](release-checklist.md).
