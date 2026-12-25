@@ -73,7 +73,12 @@ public class DirectoryController {
   private Object savePerson(UUID id, Person p, boolean edit) {
     UUID owner = s.owner();
     String name = Store.text(p.fullName, 120, true), village = Store.text(p.village, 120, true);
-    if (!edit) {
+    var previous = edit ? s.person(id) : Map.<String, Object>of();
+    boolean identityChanged =
+        !edit
+            || !name.equalsIgnoreCase((String) previous.get("full_name"))
+            || !village.equalsIgnoreCase((String) previous.get("village"));
+    if (identityChanged) {
       s.lock(
           "person:"
               + owner
@@ -83,12 +88,15 @@ public class DirectoryController {
               + village.toLowerCase(Locale.ROOT));
       long n =
           s.db.queryForObject(
-              "select count(*) from people where owner_id=? and lower(full_name)=lower(?) and lower(village)=lower(?) and archived_at is null",
+              "select count(*) from people where owner_id=? and lower(full_name)=lower(?) and lower(village)=lower(?) and archived_at is null and id<>?",
               Long.class,
               owner,
               name,
-              village);
+              village,
+              id);
       if (n > 0 && !p.confirmDuplicate) throw Problem.conflict("DUPLICATE_PERSON");
+    }
+    if (!edit) {
       s.db.update(
           "insert into people(id,owner_id,full_name,village) values(?,?,?,?)",
           id,
@@ -96,7 +104,6 @@ public class DirectoryController {
           name,
           village);
     } else {
-      s.person(id);
       int n =
           s.db.update(
               "update people set full_name=?,village=?,version=version+1 where owner_id=? and id=? and version=?",

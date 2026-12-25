@@ -102,6 +102,119 @@ class LedgerIntegrationTest {
   }
 
   @Test
+  void personEditsCheckDuplicatesWithoutBlockingUnrelatedChanges() throws Exception {
+    var u = user("USER");
+    String first = person(u.session, "First person", "Village");
+    String second = person(u.session, "Second person", "Village");
+    long version = getJson("/people/" + second, u.session).get("version").asLong();
+    var edit = new HashMap<String, Object>();
+    edit.put("fullName", "First person");
+    edit.put("village", "Village");
+    edit.put("version", version);
+    mvc.perform(
+            patch("/api/v1/people/" + second)
+                .session(u.session)
+                .with(csrf())
+                .contentType("application/json")
+                .content(json.writeValueAsString(edit)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("DUPLICATE_PERSON"));
+    edit.put("confirmDuplicate", true);
+    mvc.perform(
+            patch("/api/v1/people/" + second)
+                .session(u.session)
+                .with(csrf())
+                .contentType("application/json")
+                .content(json.writeValueAsString(edit)))
+        .andExpect(status().isOk());
+    edit.put("version", version + 1);
+    edit.remove("confirmDuplicate");
+    edit.put("note", "Updated note");
+    mvc.perform(
+            patch("/api/v1/people/" + second)
+                .session(u.session)
+                .with(csrf())
+                .contentType("application/json")
+                .content(json.writeValueAsString(edit)))
+        .andExpect(status().isOk());
+    Assertions.assertNotEquals(first, second);
+  }
+
+  @Test
+  void workflowLookupsRespectPermissionsAndOwnership() throws Exception {
+    var u = user("USER");
+    String person = person(u.session, "Lookup linked", "Village");
+    String unused = person(u.session, "Lookup unused", "Village");
+    person(u.session, "Lookup private", "Village");
+    String foreign = person(admin, "Foreign lookup", "Village");
+    String ceremony =
+        json.readTree(
+                postJson(
+                    "/ceremonies",
+                    u.session,
+                    Map.of(
+                        "title",
+                        "Lookup wedding",
+                        "type",
+                        "MY_WEDDING",
+                        "ceremonyDate",
+                        Store.today().toString()),
+                    null))
+            .get("id")
+            .asText();
+    var gift = gift(person, "GIVEN", "10", "USD", false);
+    gift.put("ceremonyId", ceremony);
+    postJson("/gifts", u.session, gift, UUID.randomUUID().toString());
+
+    String code =
+        "LOOKUP_" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
+    postJson("/auth/reauthenticate", admin, Map.of("password", "test-changed-password-456"), null);
+    postJson(
+        "/roles",
+        admin,
+        Map.of(
+            "role",
+            code,
+            "name",
+            "Lookup test",
+            "permissions",
+            List.of("PROFILE_READ", "LEDGER_WRITE", "REPORT_READ"),
+            "reason",
+            "Test scoped choices"),
+        null);
+    db.update("update users set role=? where id=?", code, UUID.fromString(u.id));
+
+    mvc.perform(get("/api/v1/people").session(u.session)).andExpect(status().isForbidden());
+    var choices = getJson("/lookup/people", u.session);
+    Assertions.assertEquals(3, choices.get("totalElements").asInt());
+    Assertions.assertFalse(choices.get("items").get(0).has("phone"));
+    Assertions.assertEquals(
+        ceremony, getJson("/lookup/ceremonies/" + ceremony, u.session).get("id").asText());
+    mvc.perform(get("/api/v1/lookup/people/" + foreign).session(u.session))
+        .andExpect(status().isNotFound());
+    postJson(
+        "/gifts",
+        u.session,
+        gift(unused, "GIVEN", "12", "USD", false),
+        UUID.randomUUID().toString());
+
+    db.update("delete from role_permissions where role_code=? and permission='LEDGER_WRITE'", code);
+    Assertions.assertEquals(2, getJson("/lookup/people", u.session).get("totalElements").asInt());
+    Assertions.assertEquals(
+        ceremony, getJson("/lookup/ceremonies", u.session).get("items").get(0).get("id").asText());
+    mvc.perform(get("/api/v1/lookup/people/" + foreign).session(u.session))
+        .andExpect(status().isNotFound());
+    db.update("delete from role_permissions where role_code=? and permission='REPORT_READ'", code);
+    mvc.perform(get("/api/v1/lookup/people").session(u.session)).andExpect(status().isForbidden());
+    mvc.perform(
+            get("/api/v1/dashboard/summary")
+                .session(admin)
+                .param("startDate", "2026-02-02")
+                .param("endDate", "2026-02-01"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
   void demoDatasetIsRelatedAndRepeatable() {
     transactions.executeWithoutResult(
         transaction -> {

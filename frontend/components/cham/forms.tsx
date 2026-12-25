@@ -77,16 +77,19 @@ export function DirectorySelect({
   value,
   onChange,
   required = false,
+  lookup = false,
 }: {
   entity: "people" | "ceremonies";
   value: string;
   onChange: (v: string) => void;
   required?: boolean;
+  lookup?: boolean;
 }) {
   const { t } = useLocale();
   const [q, setQ] = useState("");
-  const rows = useResource<Page>("/" + entity + "?size=100&q=" + encodeURIComponent(q));
-  const current = useResource<Row>(value ? "/" + entity + "/" + value : null);
+  const base = (lookup ? "/lookup/" : "/") + entity;
+  const rows = useResource<Page>(base + "?size=100&q=" + encodeURIComponent(q));
+  const current = useResource<Row>(value ? base + "/" + value : null);
   const items = [...(rows.data?.items || [])];
   if (current.data && !items.some((r) => r.id === current.data?.id)) items.unshift(current.data);
   return (
@@ -343,10 +346,19 @@ export function EntityForm({ entity, initial, onSaved, onCancel }: Props) {
             </form>
           ) : (
             <>
-              <p>{t("A matching person exists. Confirm to create another.")}</p>
+              <p>
+                {t(
+                  initial
+                    ? "A matching person exists. Confirm to save this change."
+                    : "A matching person exists. Confirm to create another.",
+                )}
+              </p>
               {matches.data?.items
                 .filter(
                   (r) =>
+                    r.id !== initial?.id &&
+                    String(r.full_name).trim().toLowerCase() ===
+                      values.fullName.trim().toLowerCase() &&
                     String(r.village).trim().toLowerCase() === values.village.trim().toLowerCase(),
                 )
                 .map((r) => (
@@ -356,7 +368,10 @@ export function EntityForm({ entity, initial, onSaved, onCancel }: Props) {
                     variant="outline"
                     onClick={() => {
                       setConfirm(false);
-                      if (onSaved) onSaved(r);
+                      if (initial) {
+                        onCancel?.();
+                        router.push("/people/" + r.id);
+                      } else if (onSaved) onSaved(r);
                       else router.push("/people/" + r.id);
                     }}
                   >
@@ -442,8 +457,8 @@ export function GiftForm({
   const [confirmed, setConfirmed] = useState<{ duplicate?: boolean; date?: boolean }>({});
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(() => crypto.randomUUID());
-  const people = useResource<Page>("/people?size=100&q=" + encodeURIComponent(q));
-  const selectedPerson = useResource<Row>(personId ? "/people/" + personId : null);
+  const people = useResource<Page>("/lookup/people?size=100&q=" + encodeURIComponent(q));
+  const selectedPerson = useResource<Row>(personId ? "/lookup/people/" + personId : null);
   const obligations = useResource<Page>(
     direction.startsWith("RETURN") && !obligation
       ? "/obligations?size=100&kind=" +
@@ -690,9 +705,7 @@ export function GiftForm({
               ]}
             />
           )}
-          {session?.permissions.includes("CEREMONY_READ") && (
-            <DirectorySelect entity="ceremonies" value={ceremony} onChange={setCeremony} />
-          )}
+          <DirectorySelect entity="ceremonies" value={ceremony} onChange={setCeremony} lookup />
           <SelectField
             label={t("Payment method")}
             value={method}

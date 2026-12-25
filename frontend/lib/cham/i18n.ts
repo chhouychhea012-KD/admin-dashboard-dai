@@ -342,6 +342,8 @@ Object.assign(km, {
   "Enter a valid date no later than today": "សូមបញ្ចូលកាលបរិច្ឆេទត្រឹមត្រូវមិនលើសថ្ងៃនេះ",
   "A matching person exists. Confirm to create another.":
     "មានឈ្មោះ និងភូមិដូចគ្នា។ សូមបញ្ជាក់ដើម្បីបន្ថែម។",
+  "A matching person exists. Confirm to save this change.":
+    "មានឈ្មោះ និងភូមិដូចគ្នា។ សូមបញ្ជាក់ដើម្បីរក្សាទុកការផ្លាស់ប្តូរ។",
   "An identical gift exists. Confirm to record another.":
     "មានកំណត់ត្រាដូចគ្នា។ សូមបញ្ជាក់ដើម្បីកត់ត្រាម្តងទៀត។",
   "Ceremony date differs. Confirm to continue.": "កាលបរិច្ឆេទពិធីខុសគ្នា។ សូមបញ្ជាក់ដើម្បីបន្ត។",

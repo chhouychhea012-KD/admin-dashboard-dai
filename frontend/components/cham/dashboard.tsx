@@ -54,7 +54,7 @@ export function Dashboard() {
   const [period, setPeriod] = useState("month");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const [currency, setCurrency] = useState("USD");
+  const [currency, setCurrency] = useState<string>(session?.currency || "USD");
   const now = businessDate();
   let a = "",
     b = "";

@@ -99,6 +99,8 @@ public class ReportController {
   public Object summary(
       @RequestParam(required = false) LocalDate startDate,
       @RequestParam(required = false) LocalDate endDate) {
+    if (startDate != null && endDate != null && startDate.isAfter(endDate))
+      throw Problem.bad("INVALID_FILTER");
     String where =
         " where g.owner_id=? and not exists(select 1 from gift_reversals r where r.gift_id=g.id)";
     var args = new ArrayList<Object>();
