@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { Eye, Pencil, Trash2, Plus, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useLocale } from "./locale";
@@ -11,8 +12,11 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ApiError, send } from "@/lib/cham/api";
 import { FormActions } from "./form-actions";
+import { permissionInfo, PermissionList } from "./permissions";
+const baseline = ["PROFILE_READ", "PROFILE_UPDATE"];
 
 export type Role = {
   role: string;
@@ -23,31 +27,6 @@ export type Role = {
   count: number;
   assignedCount: number;
   version: number;
-};
-const permissionLabels: Record<string, string> = {
-  PROFILE_READ: "View profile",
-  PROFILE_UPDATE: "Update profile",
-  OWN_AUDIT_READ: "View own activity",
-  LEDGER_READ: "View contributions",
-  LEDGER_WRITE: "Record contributions",
-  LEDGER_REVERSE: "Correct and reverse contributions",
-  CONTACT_READ: "View people",
-  CONTACT_WRITE: "Manage people",
-  CEREMONY_READ: "View ceremonies",
-  CEREMONY_WRITE: "Manage ceremonies",
-  CALENDAR_READ: "View calendar",
-  CALENDAR_WRITE: "Manage calendar notices",
-  REPORT_READ: "View reports",
-  REPORT_EXPORT: "Export reports",
-  USER_READ: "View users",
-  USER_CREATE: "Create users",
-  USER_UPDATE: "Edit users",
-  USER_DISABLE: "Disable and restore users",
-  USER_RESET_PASSWORD: "Reset user passwords",
-  ROLE_READ: "View roles",
-  ROLE_ASSIGN: "Assign roles",
-  ROLE_MANAGE: "Manage roles",
-  SYSTEM_AUDIT_READ: "View system activity",
 };
 export function RolesView() {
   const { t, session } = useLocale();
@@ -73,7 +52,7 @@ export function RolesView() {
       role: role?.role || "",
       name: role?.name || "",
       description: role?.description || "",
-      permissions: [...(role?.permissions || [])],
+      permissions: [...new Set([...baseline, ...(role?.permissions || [])])],
       reason: "",
     });
     setError(null);
@@ -216,13 +195,16 @@ export function RolesView() {
           <p className="text-sm">
             {t("Assigned users")}: {selected.assignedCount}
           </p>
-          <div className="flex flex-wrap gap-2">
-            {selected.permissions.map((p) => (
-              <span key={p} className="rounded-md bg-muted px-2 py-1 text-xs">
-                {t(permissionLabels[p] || p)}
-              </span>
-            ))}
-          </div>
+          <PermissionList permissions={selected.permissions} />
+          {session?.permissions.includes("USER_READ") && (
+            <Link
+              href={"/users?role=" + encodeURIComponent(selected.role) + "&includeDeleted=true"}
+              className="inline-flex text-sm font-medium text-primary hover:underline"
+              onClick={close}
+            >
+              {t("View users")}
+            </Link>
+          )}
           <Button variant="outline" onClick={close}>
             {t("Close")}
           </Button>
@@ -272,20 +254,22 @@ export function RolesView() {
             />
             <ErrorNotice error={catalog.error} retry={catalog.refresh} />
             <h3 className="font-semibold">{t("Permissions")}</h3>
+            <p className="text-sm text-muted-foreground">
+              {t("Personal profile access is always included.")}
+            </p>
             <div className="grid gap-3 sm:grid-cols-2">
               {Object.entries(catalog.data || {}).map(([group, permissions]) => (
                 <fieldset key={group} className="space-y-2 rounded-lg border border-border p-3">
                   <legend className="px-1 text-sm font-medium">{t(group)}</legend>
                   {permissions.map((p) => (
-                    <label key={p} className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={form.permissions.includes(p)}
-                        disabled={!session?.permissions.includes(p)}
-                        onChange={() => toggle(p)}
-                      />
-                      {t(permissionLabels[p] || p)}
-                    </label>
+                    <Checkbox
+                      key={p}
+                      containerClassName="w-full"
+                      label={t(permissionInfo[p]?.[0] || p)}
+                      checked={form.permissions.includes(p)}
+                      disabled={baseline.includes(p) || !session?.permissions.includes(p)}
+                      onChange={() => toggle(p)}
+                    />
                   ))}
                 </fieldset>
               ))}

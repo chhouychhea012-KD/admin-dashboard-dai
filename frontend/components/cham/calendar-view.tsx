@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { businessDate, send, ApiError, type Row, type Page } from "@/lib/cham/api";
 import { useLocale } from "./locale";
 import { useResource } from "./use-resource";
@@ -292,14 +293,11 @@ export function CalendarView({
               ]}
             />
           </div>
-          <label className="flex min-h-9 items-center gap-2 text-sm text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={includeCancelled}
-              onChange={(e) => setIncludeCancelled(e.target.checked)}
-            />
-            {t("Include cancelled")}
-          </label>
+          <Checkbox
+            label={t("Include cancelled")}
+            checked={includeCancelled}
+            onChange={(e) => setIncludeCancelled(e.target.checked)}
+          />
         </div>
         <ErrorNotice error={events.error} retry={events.refresh} />
         {view === "month" && (

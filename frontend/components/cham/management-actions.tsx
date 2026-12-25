@@ -447,7 +447,8 @@ export function AccountActions({
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
-              setReauth(true);
+              if (mode === "delete") void execute();
+              else setReauth(true);
             }}
           >
             <p className="text-sm text-muted-foreground">

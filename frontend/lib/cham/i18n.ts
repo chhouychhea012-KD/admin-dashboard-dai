@@ -100,6 +100,10 @@ export const km: Record<string, string> = {
   "Review and export contribution reports.": "ពិនិត្យ និងនាំចេញរបាយការណ៍ចំណងដៃ។",
   "Manage your profile and preferences.": "គ្រប់គ្រងប្រវត្តិរូប និងចំណូលចិត្តរបស់អ្នក។",
   "Manage roles and their access permissions.": "គ្រប់គ្រងតួនាទី និងសិទ្ធិចូលប្រើ។",
+  "Effective permissions": "សិទ្ធិដែលមានប្រសិទ្ធភាព",
+  "Permissions granted by this account’s role.": "សិទ្ធិដែលផ្ដល់ដោយតួនាទីរបស់គណនីនេះ។",
+  "Personal profile access is always included.":
+    "សិទ្ធិមើល និងកែប្រែប្រវត្តិរូបផ្ទាល់ខ្លួនតែងតែមាន។",
   "Edit profile": "កែប្រែប្រវត្តិរូប",
   "Account details": "ព័ត៌មានលម្អិតគណនី",
   Preferences: "ចំណូលចិត្ត",

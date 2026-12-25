@@ -7,6 +7,7 @@ import { useResource } from "./use-resource";
 import { Panel, ErrorNotice, display, fieldNames, statusLabel } from "./shared";
 import { SelectField, DirectorySelect } from "./forms";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { send, ApiError, redirectExpiredSession, type Row, type Session } from "@/lib/cham/api";
@@ -15,6 +16,7 @@ import { ReportVisuals } from "./report-visuals";
 import { ProfilePhoto } from "./profile-photo";
 import { Dialog } from "@/components/ui/dialog";
 import { FormActions } from "./form-actions";
+import { PermissionList } from "./permissions";
 
 type Report = {
   columns: string[];
@@ -195,14 +197,11 @@ export function ReportsView() {
                 />
               )}
               {["CASH", "GIVEN", "RECEIVED", "PERSON", "CEREMONY"].includes(type) && (
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={includeReversed}
-                    onChange={(e) => setIncludeReversed(e.target.checked)}
-                  />
-                  {t("Include reversed")}
-                </label>
+                <Checkbox
+                  label={t("Include reversed")}
+                  checked={includeReversed}
+                  onChange={(e) => setIncludeReversed(e.target.checked)}
+                />
               )}
               {type === "SETTLED" && (
                 <SelectField
@@ -630,6 +629,13 @@ export function SettingsView() {
               </dl>
             </Panel>
           </div>
+          <Panel className="space-y-3">
+            <h2 className="font-semibold">{t("Effective permissions")}</h2>
+            <p className="text-sm text-muted-foreground">
+              {t("Permissions granted by this account’s role.")}
+            </p>
+            <PermissionList permissions={p.data.permissions} />
+          </Panel>
         </>
       )}
       {editing && value && (

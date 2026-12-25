@@ -221,6 +221,94 @@ input[type="radio"] {
   accent-color: var(--color-primary);
 }
 
+@layer components {
+  .checkbox-control {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0;
+    border: 1.5px solid var(--muted-foreground);
+    border-radius: 0.3rem;
+    background: var(--card);
+    color: var(--primary-foreground);
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+  .checkbox-control::after {
+    content: "";
+    width: 0.35rem;
+    height: 0.65rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg) scale(0);
+  }
+  .checkbox-control:checked,
+  .checkbox-control:indeterminate {
+    border-color: var(--primary);
+    background: var(--primary);
+  }
+  .checkbox-control:checked::after {
+    transform: translateY(-1px) rotate(45deg) scale(1);
+  }
+  .checkbox-control:indeterminate::after {
+    width: 0.55rem;
+    height: 0;
+    border-width: 0 0 2px;
+    transform: none;
+  }
+  .checkbox-control:not(:disabled):hover {
+    border-color: var(--primary);
+  }
+  .checkbox-control:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  .checkbox-label {
+    display: inline-flex;
+    width: fit-content;
+    min-height: 2.25rem;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: 0.5rem;
+    color: var(--foreground);
+    cursor: pointer;
+    transition: background-color 150ms ease;
+  }
+  .checkbox-label:not(:has(input:disabled)):hover {
+    background: var(--muted);
+  }
+  .checkbox-label:has(input:checked) {
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
+  }
+  .checkbox-label:has(input:disabled) {
+    color: var(--muted-foreground);
+    cursor: not-allowed;
+  }
+}
+
+/* Keep checkbox borders visible above the global border color reset. */
+input.checkbox-control {
+  border-color: var(--muted-foreground);
+}
+input.checkbox-control:checked,
+input.checkbox-control:indeterminate,
+input.checkbox-control:not(:disabled):hover {
+  border-color: var(--primary);
+}
+
+@media (forced-colors: active) {
+  .checkbox-control {
+    appearance: auto;
+  }
+  .checkbox-control::after {
+    content: none;
+  }
+}
+
 /* Visible keyboard focus everywhere; components with their own ring opt out via outline-none */
 :focus-visible {
   outline: 2px solid var(--ring);

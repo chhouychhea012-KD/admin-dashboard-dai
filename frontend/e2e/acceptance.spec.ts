@@ -197,14 +197,7 @@ test("administrators manage roles and account lifecycle", async ({ page }) => {
   await page.getByRole("button", { name: "Delete" }).click();
   await page.getByRole("dialog").getByLabel("Reason").fill("Browser test");
   await page.getByRole("dialog").getByRole("button", { name: "Confirm" }).click();
-  await page
-    .getByRole("dialog", { name: "Reauthenticate" })
-    .getByLabel("Current password")
-    .fill(password);
-  await page
-    .getByRole("dialog", { name: "Reauthenticate" })
-    .getByRole("button", { name: "Confirm" })
-    .click();
+  await expect(page.getByRole("dialog", { name: "Reauthenticate" })).toBeHidden();
   await expect(page.getByText("Deleted", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Restore" }).click();
   await page.getByRole("dialog").getByLabel("Reason").fill("Restore test");
@@ -407,6 +400,8 @@ test("directory and profile editors use dialogs", async ({ request, page }, info
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Account details" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Preferences" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Effective permissions" })).toBeVisible();
+  await expect(page.getByText("PROFILE_UPDATE", { exact: true })).toBeVisible();
   const accountCard = page
     .getByRole("heading", { name: "Account details" })
     .locator("xpath=ancestor::div[contains(@class, 'shadow-card')][1]");
@@ -680,6 +675,15 @@ test("administrator routes", async ({ request, page }) => {
     await expect(page.locator("main h1"), route).toBeVisible();
     await expect(page.locator("main").getByRole("alert"), route).toHaveCount(0);
   }
+  await page.goto("/users/" + account.account.id);
+  await expect(page.getByRole("heading", { name: "Effective permissions" })).toBeVisible();
+  await expect(page.getByText("ROLE_MANAGE", { exact: true })).toBeVisible();
+  await page.goto("/roles");
+  const adminRole = page.getByRole("row").filter({ hasText: "ADMIN" }).first();
+  await adminRole.getByRole("button", { name: "View", exact: true }).click();
+  const roleDetails = page.getByRole("dialog", { name: "Role details" });
+  await expect(roleDetails.getByText("ROLE_MANAGE", { exact: true })).toBeVisible();
+  await expect(roleDetails.getByRole("link", { name: "View users" })).toBeVisible();
 });
 
 test("language persists and failed saves preserve the form", async ({ request, page }) => {
