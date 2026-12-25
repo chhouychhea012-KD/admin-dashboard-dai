@@ -961,6 +961,62 @@ class LedgerIntegrationTest {
   }
 
   @Test
+  void customRolesRetainOwnProfileAccess() throws Exception {
+    postJson("/auth/reauthenticate", admin, Map.of("password", "test-changed-password-456"), null);
+    String code =
+        "PROFILE_" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
+    var created =
+        json.readTree(
+            postJson(
+                "/roles",
+                admin,
+                Map.of(
+                    "role",
+                    code,
+                    "name",
+                    "Profile test",
+                    "permissions",
+                    List.of("LEDGER_READ"),
+                    "reason",
+                    "Test baseline"),
+                null));
+    Assertions.assertTrue(created.get("permissions").toString().contains("PROFILE_READ"));
+    Assertions.assertTrue(created.get("permissions").toString().contains("PROFILE_UPDATE"));
+    var status =
+        mutationStatus(
+            "PATCH",
+            "/roles/" + code,
+            admin,
+            Map.of(
+                "name",
+                "Profile test",
+                "permissions",
+                List.of("LEDGER_READ"),
+                "version",
+                created.get("version").asLong(),
+                "reason",
+                "Test baseline edit"));
+    Assertions.assertEquals(200, status);
+    Assertions.assertTrue(
+        getJson("/roles/" + code, admin).get("permissions").toString().contains("PROFILE_UPDATE"));
+  }
+
+  @Test
+  void deletingAnAccountDoesNotRequirePasswordRecheck() throws Exception {
+    postJson("/auth/reauthenticate", admin, Map.of("password", "test-changed-password-456"), null);
+    var target = user("USER");
+    var freshAdmin = signIn("test-admin@example.test", "test-changed-password-456");
+    var account = getJson("/users/" + target.id, freshAdmin);
+    var action = Map.of("version", account.get("version").asLong(), "reason", "Test deletion");
+    Assertions.assertEquals(
+        403, mutationStatus("DELETE", "/users/" + target.id, target.session, action));
+    Assertions.assertEquals(
+        200, mutationStatus("DELETE", "/users/" + target.id, freshAdmin, action));
+    mvc.perform(get("/api/v1/auth/me").session(target.session))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
   void logoutAndPrivateActivity() throws Exception {
     var a = user("USER");
     var b = user("USER");

@@ -6,6 +6,7 @@ import { useLocale } from "./locale";
 import { useResource } from "./use-resource";
 import { ErrorNotice, Confirm } from "./shared";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -719,10 +720,11 @@ export function GiftForm({
           />
         </div>
         {!direction.startsWith("RETURN") && (
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={expect} onChange={(e) => setExpect(e.target.checked)} />
-            {t("Expect a return gift?")}
-          </label>
+          <Checkbox
+            label={t("Expect a return gift?")}
+            checked={expect}
+            onChange={(e) => setExpect(e.target.checked)}
+          />
         )}
         <Input
           label={t("Paper record reference")}

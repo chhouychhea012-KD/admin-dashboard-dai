@@ -9,6 +9,7 @@ import { send, ApiError, businessDate, type Page, type Row } from "@/lib/cham/ap
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +28,7 @@ import {
 } from "./management-actions";
 import { ActivityAction } from "./activity-action";
 import { LedgerHistory, StatementExtras, NoteEditor } from "./detail-extras";
+import { PermissionList } from "./permissions";
 const titles: Record<string, string> = {
   "/gifts": "All Gift Records",
   "/gifts/given": "Contributions Given",
@@ -239,15 +241,13 @@ function ListView({
               defaultValue={params.get("q") || ""}
             />
             {["people", "ceremonies"].includes(entity) && (
-              <label className="flex min-h-9 items-center gap-2 self-end text-sm">
-                <input
-                  type="checkbox"
-                  name="archived"
-                  value="true"
-                  defaultChecked={params.get("archived") === "true"}
-                />
-                {t("Archive")}
-              </label>
+              <Checkbox
+                containerClassName="self-end"
+                label={t("Archive")}
+                name="archived"
+                value="true"
+                defaultChecked={params.get("archived") === "true"}
+              />
             )}
             {entity === "ceremonies" && (
               <>
@@ -280,15 +280,13 @@ function ListView({
                   ["role", "Role"],
                   ["created", "Created date"],
                 ])}
-                <label className="flex min-h-9 items-center gap-2 self-end text-sm">
-                  <input
-                    type="checkbox"
-                    name="includeDeleted"
-                    value="true"
-                    defaultChecked={params.get("includeDeleted") === "true"}
-                  />
-                  {t("Include deleted")}
-                </label>
+                <Checkbox
+                  containerClassName="self-end"
+                  label={t("Include deleted")}
+                  name="includeDeleted"
+                  value="true"
+                  defaultChecked={params.get("includeDeleted") === "true"}
+                />
               </>
             )}
             {["audit", "my-activity"].includes(entity) && (
@@ -370,15 +368,13 @@ function ListView({
                   ["CANCELLED", "Cancelled"],
                   ["GIFT_ONLY", "Gift only"],
                 ])}
-                <label className="flex min-h-9 items-center gap-2 self-end text-sm">
-                  <input
-                    type="checkbox"
-                    name="includeReversed"
-                    value="true"
-                    defaultChecked={params.get("includeReversed") === "true"}
-                  />
-                  {t("Include reversed")}
-                </label>
+                <Checkbox
+                  containerClassName="self-end"
+                  label={t("Include reversed")}
+                  name="includeReversed"
+                  value="true"
+                  defaultChecked={params.get("includeReversed") === "true"}
+                />
               </>
             )}
             {path === "/obligations/settled" &&
@@ -772,6 +768,15 @@ function DetailView({ entity, id }: { entity: string; id: string }) {
                 )}
               </div>
             </Panel>
+            {entity === "users" && Array.isArray(data.permissions) && (
+              <Panel className="space-y-3">
+                <h2 className="font-semibold">{t("Effective permissions")}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {t("Permissions granted by this account’s role.")}
+                </p>
+                <PermissionList permissions={data.permissions.map(String)} />
+              </Panel>
+            )}
             {["people", "ceremonies"].includes(entity) && can("LEDGER_READ") && (
               <StatementExtras entity={entity} id={id} />
             )}

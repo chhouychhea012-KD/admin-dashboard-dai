@@ -74,7 +74,9 @@ public class RoleController {
 
   private void setPermissions(String code, List<String> permissions) {
     s.db.update("delete from role_permissions where role_code=?", code);
-    for (String permission : new TreeSet<>(permissions))
+    var effective = new TreeSet<>(permissions);
+    effective.addAll(RoleAccess.BASELINE);
+    for (String permission : effective)
       s.db.update(
           "insert into role_permissions(role_code,permission) values(?,?)", code, permission);
   }

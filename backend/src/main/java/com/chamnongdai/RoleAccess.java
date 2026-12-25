@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class RoleAccess {
+  public static final Set<String> BASELINE = Set.of("PROFILE_READ", "PROFILE_UPDATE");
   public static final Map<String, List<String>> CATALOG =
       Map.of(
           "Account", List.of("PROFILE_READ", "PROFILE_UPDATE", "OWN_AUDIT_READ"),

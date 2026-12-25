@@ -2,14 +2,15 @@ import { cn } from "@/lib/utils";
 
 interface CheckboxProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> {
   label?: React.ReactNode;
+  containerClassName?: string;
 }
 
-export function Checkbox({ className, label, ...props }: CheckboxProps) {
+export function Checkbox({ className, containerClassName, label, ...props }: CheckboxProps) {
   const box = (
     <input
       type="checkbox"
       className={cn(
-        "h-4 w-4 shrink-0 cursor-pointer rounded border-input accent-primary disabled:cursor-not-allowed disabled:opacity-50",
+        "checkbox-control",
         className,
       )}
       {...props}
@@ -19,9 +20,9 @@ export function Checkbox({ className, label, ...props }: CheckboxProps) {
   if (!label) return box;
 
   return (
-    <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-foreground">
+      <label className={cn("checkbox-label text-sm", containerClassName)}>
       {box}
-      {label}
+        <span className="min-w-0">{label}</span>
     </label>
   );
 }

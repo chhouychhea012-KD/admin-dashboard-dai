@@ -241,11 +241,9 @@ public class AccountController {
 
   @DeleteMapping("/users/{id}")
   @Transactional
-  public Object delete(
-      @PathVariable UUID id, @RequestBody AccountAction p, HttpServletRequest req) {
+  public Object delete(@PathVariable UUID id, @RequestBody AccountAction p) {
     s.lock("admin-account-changes");
     s.identity.require("USER_DISABLE");
-    AuthController.requireReauth(req);
     var a = accounts.findById(id).orElseThrow(Problem::missing);
     grantable(a.role);
     if (p.version == null || a.version != p.version) throw Problem.conflict("STALE_VERSION");
