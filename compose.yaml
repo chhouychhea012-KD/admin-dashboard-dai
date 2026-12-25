@@ -16,7 +16,7 @@ services:
       retries: 20
     restart: unless-stopped
   backend:
-    build: ./chamnongdai-backend
+    build: ./backend
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-chamnongdai}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-chamnongdai}
@@ -40,7 +40,7 @@ services:
       retries: 20
     restart: unless-stopped
   frontend:
-    build: .
+    build: ./frontend
     environment:
       NEXT_SERVER_API_BASE_URL: http://backend:8080
     ports:

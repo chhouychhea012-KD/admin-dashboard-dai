@@ -2,6 +2,9 @@
 // The crop coordinates correspond to the current ChamNongDai artwork.
 import sharp from "sharp";
 import * as fs from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+
+process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 
 async function main() {
   const source = "public/brand/logo.png";
@@ -50,7 +53,7 @@ async function main() {
     .toFile("app/opengraph-image.png");
 
   const reportLogo = await sharp("public/brand/logo-display.png").resize({ width: 600 }).png().toBuffer();
-  await fs.writeFile("chamnongdai-backend/src/main/resources/brand-logo.png", reportLogo);
+  await fs.writeFile("../backend/src/main/resources/brand-logo.png", reportLogo);
 }
 
 main().catch((error) => {

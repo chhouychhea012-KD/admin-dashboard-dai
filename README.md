@@ -4,6 +4,10 @@ A private, bilingual wedding contribution ledger built on the DropX Admin layout
 
 The application records actual gifts separately from reciprocal expectations. Each account owns its own contacts, ceremonies and ledger. Administrators manage accounts and system security activity without access to other users’ private ledgers.
 
+## Project structure
+
+The repository contains the Next.js application in `frontend/` and the Spring Boot API in `backend/`. Shared documentation lives in `docs/`, and database operations scripts live in `scripts/`. Run Docker Compose from the repository root.
+
 ## Local Docker setup
 
 1. Copy `.env.example` to `.env` and replace every password placeholder with a unique secret.
@@ -50,13 +54,14 @@ $env:SPRING_DATASOURCE_USERNAME = "chamnongdai"
 $env:SPRING_DATASOURCE_PASSWORD = "<database password>"
 $env:APP_BOOTSTRAP_ADMIN_EMAIL = "<initial admin email>"
 $env:APP_BOOTSTRAP_SECRET = "<unique temporary password, at least 12 characters>"
-cd chamnongdai-backend
+cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
 In a second terminal, from the repository root
 
 ```powershell
+cd frontend
 npm ci
 $env:NEXT_SERVER_API_BASE_URL = "http://127.0.0.1:8080"
 npm run dev
@@ -69,11 +74,12 @@ PDF export requires a Chromium or Chrome executable. Set `APP_CHROMIUM_PATH` to 
 ## Verification
 
 ```powershell
+cd frontend
 npm run lint
 npm run typecheck
 npm run test:unit
 npm run build
-cd chamnongdai-backend
+cd ../backend
 .\mvnw.cmd verify
 .\mvnw.cmd spotless:check
 ```
