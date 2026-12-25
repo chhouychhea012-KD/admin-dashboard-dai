@@ -6,7 +6,7 @@ export function AuthBrand({ className }: { className?: string }) {
   return (
     <Link
       href="/dashboard"
-      aria-label="DropX Admin dashboard"
+      aria-label="ChamNongDai dashboard"
       className={cn("inline-flex", className)}
     >
       <LogoMark />

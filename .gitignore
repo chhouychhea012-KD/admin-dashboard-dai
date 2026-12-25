@@ -55,3 +55,21 @@ Thumbs.db
 lh-*.json
 lighthouse-*.json
 *.zip
+
+
+# Backend build and local operational files
+/chamnongdai-backend/target/
+/playwright-report/
+/test-results/
+/.env
+!/.env.example
+
+
+
+/backups/
+*.dump
+*.dump.age
+/frontend-check.log
+/frontend-format.log
+/test-results-qa.log
+*.log

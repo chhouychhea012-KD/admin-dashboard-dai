@@ -1,6 +1,7 @@
 "use client";
 
-import { navigation } from "@/config/navigation";
+import { navigation, canSee } from "@/config/navigation";
+import { useLocale } from "@/components/cham/locale";
 import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setSidebarOpen } from "@/store/slices/sidebar-slice";
@@ -23,6 +24,7 @@ interface NavLinkProps {
 }
 
 function NavLink({ item, collapsed, onNavigate }: NavLinkProps) {
+  const { t } = useLocale();
   const pathname = usePathname();
   const children = item.children ?? [];
   const hasChildren = children.length > 0;
@@ -31,7 +33,11 @@ function NavLink({ item, collapsed, onNavigate }: NavLinkProps) {
   const [manualOpen, setManualOpen] = useState<boolean | null>(null);
   const open = manualOpen ?? childActive;
   const Icon = item.icon;
-  const active = hasChildren ? childActive : isRouteActive(pathname, item.href);
+  const current = navigation
+    .flatMap((g) => g.items)
+    .filter((i) => isRouteActive(pathname, i.href))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  const active = hasChildren ? childActive : current === item.href;
 
   const itemClass = cn(
     "flex w-full items-center gap-3 rounded-md px-3 py-[7px] text-left text-[13px] font-medium transition-colors duration-150",
@@ -46,7 +52,7 @@ function NavLink({ item, collapsed, onNavigate }: NavLinkProps) {
       {Icon && <Icon className={cn("h-[16px] w-[16px] shrink-0", active && "text-primary")} />}
       {!collapsed && (
         <>
-          <span className="flex-1 truncate">{item.title}</span>
+          <span className="flex-1 truncate">{t(item.title)}</span>
           {item.badge && (
             <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-2xs font-semibold text-primary">
               {item.badge}
@@ -93,7 +99,7 @@ function NavLink({ item, collapsed, onNavigate }: NavLinkProps) {
                     isChildActive ? "text-primary" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {child.title}
+                  {t(child.title)}
                 </Link>
               );
             })}
@@ -107,8 +113,8 @@ function NavLink({ item, collapsed, onNavigate }: NavLinkProps) {
     <Link
       href={hasChildren ? children[0].href : item.href}
       onClick={onNavigate}
-      title={collapsed ? item.title : undefined}
-      aria-label={collapsed ? item.title : undefined}
+      title={collapsed ? t(item.title) : undefined}
+      aria-label={collapsed ? t(item.title) : undefined}
       aria-current={active && !hasChildren ? "page" : undefined}
       className={itemClass}
     >
@@ -119,6 +125,7 @@ function NavLink({ item, collapsed, onNavigate }: NavLinkProps) {
 
 export function Sidebar() {
   const { isOpen, isCollapsed } = useAppSelector((state) => state.sidebar);
+  const { t, session } = useLocale();
   const dispatch = useAppDispatch();
   // Only has a visible effect below lg, where the sidebar is an overlay drawer
   const closeMobile = () => dispatch(setSidebarOpen(false));
@@ -142,16 +149,16 @@ export function Sidebar() {
         )}
       >
         {/* Brand */}
-        <div className="flex h-[68px] items-center justify-between border-b border-sidebar-border px-4">
+        <div className={cn("flex h-[68px] items-center justify-between border-b border-sidebar-border", isCollapsed ? "px-2" : "px-4")}>
           {!isCollapsed && (
-            <Link href="/dashboard" aria-label="DropX Admin dashboard" onClick={closeMobile}>
+            <Link href="/dashboard" aria-label="ChamNongDai dashboard" className="min-w-0" onClick={closeMobile}>
               <LogoMark />
             </Link>
           )}
           {isCollapsed && (
             <Link
               href="/dashboard"
-              aria-label="DropX Admin dashboard"
+              aria-label="ChamNongDai dashboard"
               className="mx-auto"
               onClick={closeMobile}
             >
@@ -170,25 +177,31 @@ export function Sidebar() {
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Main navigation">
           <div className="space-y-6">
-            {navigation.map((group) => (
-              <div key={group.label}>
-                {!isCollapsed && (
-                  <p className="mb-1.5 px-3 text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
-                    {group.label}
-                  </p>
-                )}
-                <div className="space-y-0.5">
-                  {group.items.map((item) => (
-                    <NavLink
-                      key={item.href}
-                      item={item}
-                      collapsed={isCollapsed}
-                      onNavigate={closeMobile}
-                    />
-                  ))}
+            {navigation
+              .filter((group) =>
+                group.items.some((item) => canSee(item.href, session?.permissions ?? [])),
+              )
+              .map((group) => (
+                <div key={t(group.label)}>
+                  {!isCollapsed && (
+                    <p className="mb-1.5 px-3 text-2xs font-semibold uppercase tracking-widest text-muted-foreground">
+                      {t(group.label)}
+                    </p>
+                  )}
+                  <div className="space-y-0.5">
+                    {group.items
+                      .filter((item) => canSee(item.href, session?.permissions ?? []))
+                      .map((item) => (
+                        <NavLink
+                          key={item.href}
+                          item={item}
+                          collapsed={isCollapsed}
+                          onNavigate={closeMobile}
+                        />
+                      ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
           </div>
         </nav>
       </aside>

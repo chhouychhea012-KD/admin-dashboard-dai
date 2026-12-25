@@ -1,0 +1,92 @@
+name: Verify
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: chamnongdai
+          POSTGRES_USER: chamnongdai
+          POSTGRES_PASSWORD: ci-only-database-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chamnongdai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Install frontend
+        run: npm ci
+      - name: Frontend checks
+        run: |
+          npm run lint
+          npm run typecheck
+          npm run test:unit
+          npm run build
+          npm audit --audit-level=high
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+          NEXT_SERVER_API_BASE_URL: http://127.0.0.1:8080
+      - name: Backend checks
+        run: |
+          export CND_TEST_CHROMIUM="$(command -v google-chrome)"
+          export APP_CHROMIUM_NO_SANDBOX=true
+          test -n "$CND_TEST_CHROMIUM"
+          bash ./mvnw -B -ntp verify
+          bash ./mvnw -B -ntp spotless:check
+        working-directory: chamnongdai-backend
+      - name: Start isolated test deployment
+        run: |
+          export CND_E2E_ADMIN_EMAIL=ci-admin@example.test
+          export CND_E2E_BOOTSTRAP_PASSWORD="$(openssl rand -hex 24)"
+          export CND_E2E_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$CND_E2E_BOOTSTRAP_PASSWORD"
+          echo "::add-mask::$CND_E2E_ADMIN_PASSWORD"
+          echo "CND_E2E_ADMIN_EMAIL=$CND_E2E_ADMIN_EMAIL" >> "$GITHUB_ENV"
+          echo "CND_E2E_BOOTSTRAP_PASSWORD=$CND_E2E_BOOTSTRAP_PASSWORD" >> "$GITHUB_ENV"
+          echo "CND_E2E_ADMIN_PASSWORD=$CND_E2E_ADMIN_PASSWORD" >> "$GITHUB_ENV"
+          export APP_BOOTSTRAP_ADMIN_EMAIL="$CND_E2E_ADMIN_EMAIL"
+          export APP_BOOTSTRAP_SECRET="$CND_E2E_BOOTSTRAP_PASSWORD"
+          export SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/chamnongdai
+          export SPRING_DATASOURCE_USERNAME=chamnongdai
+          export SPRING_DATASOURCE_PASSWORD=ci-only-database-password
+          export APP_CHROMIUM_PATH="$(command -v google-chrome)"
+          export APP_CHROMIUM_NO_SANDBOX=true
+          java -jar chamnongdai-backend/target/chamnongdai-backend-0.1.0.jar > backend-qa.log 2>&1 &
+          npm run start > frontend-qa.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/api/v1/auth/csrf >/dev/null && curl -fsS http://127.0.0.1:3000/auth/card/login >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Browser acceptance
+        run: npm run test:e2e
+        env:
+          CND_E2E_ALLOW: 1
+          CND_CHROME_PATH: /usr/bin/google-chrome
+      - name: Upload browser evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7

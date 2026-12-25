@@ -6,7 +6,7 @@ interface SidebarState {
   activeGroup: string | null;
 }
 
-const initialState: SidebarState = {
+export const initialSidebarState: SidebarState = {
   // Mobile drawer starts closed; desktop always shows the sidebar
   isOpen: false,
   isCollapsed: false,
@@ -15,7 +15,7 @@ const initialState: SidebarState = {
 
 const sidebarSlice = createSlice({
   name: "sidebar",
-  initialState,
+  initialState: initialSidebarState,
   reducers: {
     toggleSidebar(state) {
       state.isOpen = !state.isOpen;

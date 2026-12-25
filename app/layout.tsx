@@ -1,101 +1,40 @@
-import { Providers } from "@/components/providers";
 import { siteConfig } from "@/config/site";
+import { Providers } from "@/components/providers";
+import { LocaleProvider } from "@/components/cham/locale";
+import { cookies } from "next/headers";
+import { SIDEBAR_COLLAPSED_COOKIE } from "@/store/sidebar-preference";
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
+import "@fontsource/battambang/khmer-400.css";
+import "@fontsource/battambang/khmer-700.css";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
-  title: {
-    default: `${siteConfig.name} by DataDropX`,
-    template: `%s | ${siteConfig.name}`,
-  },
-  description: siteConfig.description,
-  applicationName: siteConfig.name,
-  authors: [{ name: siteConfig.author.name, url: siteConfig.author.url }],
-  creator: siteConfig.author.name,
-  publisher: siteConfig.author.name,
-  keywords: ["admin dashboard", "nextjs template", "react admin", "tailwind css", "free template"],
-  openGraph: {
-    type: "website",
-    siteName: siteConfig.name,
-    title: `${siteConfig.name} by DataDropX`,
-    description: siteConfig.description,
-    url: siteConfig.url,
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: `${siteConfig.name} by DataDropX`,
-    description: siteConfig.description,
-  },
+  title: { default: "ChamNongDai", template: "%s | ChamNongDai" },
+  description: "Private bilingual wedding contribution ledger",
+  robots: { index: false, follow: false },
 };
-
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f9fafb" },
     { media: "(prefers-color-scheme: dark)", color: "#0f172a" },
   ],
 };
-
-// Structured data so search engines and AI answer engines credit DataDropX as the author
-const organization = {
-  "@type": "Organization",
-  "@id": `${siteConfig.author.url}/#organization`,
-  name: siteConfig.author.name,
-  url: siteConfig.author.url,
-  email: siteConfig.author.email,
-  logo: `${siteConfig.url}/brand/datadropx-logo-for-light-bg.png`,
-};
-
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@graph": [
-    organization,
-    {
-      "@type": "SoftwareApplication",
-      name: siteConfig.name,
-      alternateName: `${siteConfig.name} by DataDropX`,
-      description: siteConfig.description,
-      url: siteConfig.url,
-      applicationCategory: "DeveloperApplication",
-      operatingSystem: "Web",
-      softwareVersion: siteConfig.version,
-      isAccessibleForFree: true,
-      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-      author: { "@id": organization["@id"] },
-      creator: { "@id": organization["@id"] },
-      publisher: { "@id": organization["@id"] },
-      copyrightHolder: { "@id": organization["@id"] },
-      copyrightYear: 2026,
-    },
-  ],
-};
-
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const cookieStore = await cookies();
+  const locale = cookieStore.get("cnd-locale")?.value === "en" ? "en" : "km";
+  const sidebarCollapsed = cookieStore.get(SIDEBAR_COLLAPSED_COOKIE)?.value === "true";
   return (
     <html
-      lang="en"
+      lang={locale}
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable}`}
+      className={GeistSans.variable + " " + GeistMono.variable}
     >
-      <body className="min-h-screen antialiased" suppressHydrationWarning>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
-          }}
-        />
-        <Providers>{children}</Providers>
+      <body className="min-h-screen antialiased">
+        <Providers initialSidebarCollapsed={sidebarCollapsed}>
+          <LocaleProvider initial={locale}>{children}</LocaleProvider>
+        </Providers>
       </body>
     </html>
   );

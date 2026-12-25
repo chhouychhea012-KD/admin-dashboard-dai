@@ -1,13 +1,11 @@
-import { DemoAuth } from "@/components/layout/demo-auth";
-import { BrandCredit } from "@/components/layout/footer";
-
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <DemoAuth>{children}</DemoAuth>
-      <footer className="flex justify-center px-4 pb-4">
-        <BrandCredit />
-      </footer>
+    <div className="relative isolate flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-4 py-8 sm:px-6">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-32 left-1/2 -z-10 h-80 w-[min(42rem,100vw)] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"
+      />
+      {children}
     </div>
   );
 }

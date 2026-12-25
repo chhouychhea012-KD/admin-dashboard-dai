@@ -1,110 +1,98 @@
 "use client";
 
-import { useProfile } from "@/lib/profile";
-import { cn, getInitials } from "@/lib/utils";
-import { ChevronDown, Lock, LogOut, Settings, ShieldCheck, User } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-
-const menuItems = [
-  { label: "My Profile", href: "/pages/user/profile", icon: User },
-  { label: "Account Settings", href: "/pages/user/settings", icon: Settings },
-  { label: "Lock Screen", href: "/auth/simple/lock-screen", icon: Lock },
-];
+import Link from "next/link";
+import { ChevronDown, LogOut, UserRoundPen } from "lucide-react";
+import { useLocale } from "@/components/cham/locale";
+import { Avatar } from "@/components/ui/avatar";
+import { send } from "@/lib/cham/api";
+import { profileAvatarUrl } from "@/lib/cham/avatar";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 export function UserMenu() {
-  const [demoUser] = useProfile();
+  const { session, t } = useLocale();
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [busy, setBusy] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+    function outside(event: PointerEvent) {
+      if (!container.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
         setOpen(false);
-        triggerRef.current?.focus();
+        trigger.current?.focus();
       }
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
     };
   }, [open]);
 
-  const itemClass =
-    "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-foreground transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none";
+  if (!session) return null;
+  const avatar = profileAvatarUrl(session.avatarRevision);
+
+  async function logout() {
+    setBusy(true);
+    try {
+      await send("/auth/logout", {});
+      window.location.replace("/auth/card/login");
+    } catch {
+      toast.error(t("Request failed"));
+      setBusy(false);
+    }
+  }
 
   return (
-    <div ref={rootRef} className="relative ml-1">
+    <div className="relative shrink-0" ref={container}>
       <button
-        ref={triggerRef}
+        ref={trigger}
         type="button"
-        onClick={() => setOpen(!open)}
-        aria-haspopup="menu"
+        className="flex h-11 items-center gap-2 rounded-full border border-border bg-card p-1 pr-2 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
         aria-expanded={open}
-        aria-label="Open user menu"
-        className="flex h-9 items-center gap-2 rounded-xl border border-border/80 bg-background px-1 shadow-card transition-colors hover:border-primary/30 hover:bg-primary/5 sm:px-2.5"
+        aria-controls="account-panel"
+        aria-label={t("Profile") + ": " + session.name}
+        onClick={() => setOpen(!open)}
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-teal-500 text-2xs font-bold text-white">
-          {getInitials(demoUser.name)}
+        <span aria-hidden="true">
+          <Avatar src={avatar} name={session.name} size="sm" className="size-9 ring-1 ring-border" />
         </span>
-        <span className="hidden text-left md:block">
-          <span className="block max-w-32 truncate text-xs font-semibold leading-none">
-            {demoUser.name}
-          </span>
-          <span className="mt-0.5 flex items-center gap-1 text-2xs text-muted-foreground">
-            <ShieldCheck className="h-3 w-3 text-success" />
-            {demoUser.role}
-          </span>
-        </span>
-        <ChevronDown
-          className={cn(
-            "hidden h-3.5 w-3.5 text-muted-foreground transition-transform duration-200 sm:block",
-            open && "rotate-180",
-          )}
-        />
+        <span className="hidden max-w-36 truncate text-sm font-medium sm:block">{session.name}</span>
+        <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
-
       {open && (
-        <div
-          role="menu"
-          aria-label="User menu"
-          className="absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-border bg-card p-1.5 shadow-dropdown"
-        >
-          <div className="border-b border-border px-2.5 pb-2.5 pt-1.5">
-            <p className="truncate text-sm font-semibold">{demoUser.name}</p>
-            <p className="truncate text-xs text-muted-foreground">{demoUser.email}</p>
+        <div id="account-panel" className="absolute right-0 top-14 z-50 w-72 overflow-hidden rounded-xl border border-border bg-card shadow-dropdown">
+          <div className="flex items-center gap-3 border-b border-border p-4">
+            <Avatar src={avatar} name={session.name} size="lg" className="ring-1 ring-border" />
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{session.name}</p>
+              <p className="truncate text-xs text-muted-foreground">{session.email}</p>
+              <p className="mt-1 text-xs font-medium text-primary">{session.role}</p>
+            </div>
           </div>
-          <div className="py-1">
-            {menuItems.map(({ label, href, icon: Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                role="menuitem"
-                onClick={() => setOpen(false)}
-                className={itemClass}
-              >
-                <Icon className="h-4 w-4 text-muted-foreground" />
-                {label}
-              </Link>
-            ))}
-          </div>
-          <div className="border-t border-border pt-1">
+          <div className="space-y-1 p-2">
             <Link
-              href="/auth/simple/login"
-              role="menuitem"
+              href="/settings"
               onClick={() => setOpen(false)}
-              className={cn(itemClass, "text-destructive hover:bg-destructive/10")}
+              className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-muted"
             >
-              <LogOut className="h-4 w-4" />
-              Sign Out
+              <UserRoundPen className="size-4" />{t("Edit profile")}
             </Link>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void logout()}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-destructive hover:bg-destructive/10"
+            >
+              <LogOut className="size-4" />{t("Sign out")}
+            </button>
           </div>
         </div>
       )}

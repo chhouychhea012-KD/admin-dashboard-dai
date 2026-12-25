@@ -1,11 +1,17 @@
 import { configureStore } from "@reduxjs/toolkit";
-import sidebarReducer from "./slices/sidebar-slice";
+import sidebarReducer, { initialSidebarState } from "./slices/sidebar-slice";
 
-export const store = configureStore({
-  reducer: {
-    sidebar: sidebarReducer,
-  },
-});
+export function createAppStore(sidebarCollapsed: boolean) {
+  return configureStore({
+    reducer: {
+      sidebar: sidebarReducer,
+    },
+    preloadedState: {
+      sidebar: { ...initialSidebarState, isCollapsed: sidebarCollapsed },
+    },
+  });
+}
 
-export type RootState = ReturnType<typeof store.getState>;
-export type AppDispatch = typeof store.dispatch;
+export type AppStore = ReturnType<typeof createAppStore>;
+export type RootState = ReturnType<AppStore["getState"]>;
+export type AppDispatch = AppStore["dispatch"];
