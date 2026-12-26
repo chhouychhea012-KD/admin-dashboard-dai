@@ -15,7 +15,7 @@ public class LedgerController {
     ledger = l;
   }
 
-  public record Reason(String reason, long version) {}
+  public record Reason(String reason, Long version) {}
 
   public record Note(
       String note, long version, com.fasterxml.jackson.databind.JsonNode paperReference) {}
@@ -48,7 +48,7 @@ public class LedgerController {
 
   @PostMapping("/gifts/{id}/reverse")
   public void reverse(@PathVariable UUID id, @RequestBody Reason r) {
-    ledger.reverse(id, r.reason);
+    ledger.reverse(id, r.reason, r.version);
   }
 
   @PostMapping("/gifts/{id}/correct")
@@ -82,6 +82,7 @@ public class LedgerController {
 
   @PostMapping("/obligations/{id}/waive")
   public void waive(@PathVariable UUID id, @RequestBody Reason r) {
+    if (r.version == null) throw Problem.bad("REQUIRED");
     ledger.waive(id, r.reason, r.version);
   }
 

@@ -265,6 +265,7 @@ public class DirectoryController {
   public Object archiveCeremony(
       @PathVariable UUID id, @PathVariable String action, @RequestParam long version) {
     UUID owner = s.owner();
+    s.lock("ceremony-archive:" + owner + ":" + id);
     s.ceremony(id);
     archive("ceremonies", owner, id, action, version);
     s.audit.own(owner, "CEREMONY_" + action.toUpperCase(Locale.ROOT), "CEREMONY", id);

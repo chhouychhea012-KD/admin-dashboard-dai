@@ -659,7 +659,7 @@ function DetailView({ entity, id }: { entity: string; id: string }) {
     try {
       if (mode === "archive" || mode === "restore")
         await send("/" + entity + "/" + id + "/" + mode + "?version=" + data.version, {});
-      else if (mode === "reverse") await send("/gifts/" + id + "/reverse", { reason });
+      else if (mode === "reverse") await send("/gifts/" + id + "/reverse", { reason, version: data.version });
       else if (mode === "waive")
         await send("/obligations/" + id + "/waive", { reason, version: data.version });
       toast.success(t("Saved"));

@@ -274,7 +274,11 @@ public class DemoDataSeeder implements CommandLineRunner {
                   new Ledger.ReturnGift(
                       date.plusDays(7), returned, null, "CASH", "Sample return v1", 0, false),
                   UUID.randomUUID());
-          if (i == 8) ledger.reverse((UUID) result.get("id"), "Demo return reversal");
+          if (i == 8)
+            ledger.reverse(
+                (UUID) result.get("id"),
+                "Demo return reversal",
+                ((Number) result.get("version")).longValue());
         } else if (i == 6 || i == 7) {
           ledger.waive(obligation, "Demo waiver", 0);
           if (i == 7) {
@@ -288,7 +292,9 @@ public class DemoDataSeeder implements CommandLineRunner {
                         .get("id");
             ledger.reverseWaiver(waiver, "Demo waiver reversal");
           }
-        } else if (i == 9) ledger.reverse(giftId, "Demo original reversal");
+        } else if (i == 9)
+          ledger.reverse(
+              giftId, "Demo original reversal", ((Number) gift.get("version")).longValue());
       }
       store.audit.security(owner.id, "DEMO_SEEDED", "ACCOUNT", owner.id, "Sample dataset v1");
       System.out.println(

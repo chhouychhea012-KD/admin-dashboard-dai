@@ -143,6 +143,7 @@ public class Ledger {
 
   private String ceremony(UUID id, LocalDate date, boolean confirmed) {
     if (id == null) return null;
+    s.lock("ceremony-archive:" + s.owner() + ":" + id);
     var c = s.ceremony(id);
     s.active(c);
     if (!date.toString().equals(c.get("ceremony_date").toString()) && !confirmed)
@@ -325,6 +326,19 @@ public class Ledger {
         "update obligations set version=version+1 where owner_id=? and id=?", s.owner(), id);
   }
 
+  // Archive and reopening must serialize on the same person lock.
+  private UUID lockObligationPerson(UUID obligationId) {
+    UUID personId = (UUID) obligation(obligationId, false).get("person_id");
+    s.lock("person-archive:" + s.owner() + ":" + personId);
+    return personId;
+  }
+
+  private void requireActivePersonForReopening(UUID obligationId) {
+    UUID personId = lockObligationPerson(obligationId);
+    if (s.person(personId).get("archived_at") != null)
+      throw Problem.conflict("RESTORE_PERSON_FIRST");
+  }
+
   @Transactional
   public void waive(UUID id, String reason, long version) {
     var o = obligation(id, true);
@@ -347,6 +361,7 @@ public class Ledger {
   public void reverseWaiver(UUID id, String reason) {
     var w = s.one("select * from waivers where owner_id=? and id=?", s.owner(), id);
     UUID oid = (UUID) w.get("obligation_id");
+    requireActivePersonForReopening(oid);
     obligation(oid, true);
     if (s.db.queryForObject(
             "select count(*) from waiver_reversals where waiver_id=?", Long.class, id)
@@ -362,15 +377,24 @@ public class Ledger {
   }
 
   @Transactional
-  public void reverse(UUID id, String reason) {
+  public void reverse(UUID id, String reason, Long version) {
+    if (version == null) throw Problem.bad("REQUIRED");
+    reverseLocked(id, reason, version);
+  }
+
+  private void reverseLocked(UUID id, String reason, Long version) {
     s.one("select id from gifts where owner_id=? and id=? for update", s.owner(), id);
     var g = gift(id);
+    if (version != null && ((Number) g.get("version")).longValue() != version)
+      throw Problem.conflict("STALE_VERSION");
     UUID oid = (UUID) g.get("obligation_id");
     var original =
         s.db.queryForList(
             "select id from obligations where owner_id=? and original_id=?", s.owner(), id);
     if (!original.isEmpty()) oid = (UUID) original.getFirst().get("id");
     if (oid != null) {
+      if (original.isEmpty()) requireActivePersonForReopening(oid);
+      else lockObligationPerson(oid);
       var o = obligation(oid, true);
       if (o.get("state").equals("WAIVED")) throw Problem.conflict("REVERSE_WAIVER_FIRST");
       if (!original.isEmpty()
@@ -396,7 +420,7 @@ public class Ledger {
     if (!"ORIGINAL_GIFT".equals(gift(id).get("purpose"))) throw Problem.bad("INVALID_INPUT");
     UUID old = replay("correct:" + id, key, List.of(reason, replacement));
     if (old != null) return gift(old);
-    reverse(id, reason);
+    reverseLocked(id, reason, null);
     var result = create(replacement, key, "correct-replacement:" + id);
     remember("correct:" + id, key, List.of(reason, replacement), (UUID) result.get("id"));
     return result;
@@ -412,7 +436,7 @@ public class Ledger {
     UUID obligationId = (UUID) g.get("obligation_id");
     if (obligationId == null || !"RETURN_GIFT".equals(g.get("purpose")))
       throw Problem.bad("INVALID_INPUT");
-    reverse(id, reason);
+    reverseLocked(id, reason, null);
     var current = obligation(obligationId, true);
     var adjusted =
         new ReturnGift(
