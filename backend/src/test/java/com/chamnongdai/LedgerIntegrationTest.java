@@ -514,7 +514,9 @@ class LedgerIntegrationTest {
             .asText();
     Assertions.assertEquals("60.00", getJson("/obligations/" + r, s).get("remaining").asText());
     Assertions.assertEquals(
-        409, postStatus("/gifts/" + original + "/reverse", s, Map.of("reason", "test"), null));
+        409,
+        postStatus(
+            "/gifts/" + original + "/reverse", s, Map.of("reason", "test", "version", 0), null));
     Assertions.assertEquals(
         400,
         postStatus(
@@ -537,7 +539,8 @@ class LedgerIntegrationTest {
         s,
         Map.of("giftDate", date, "amount", "50", "version", 0),
         UUID.randomUUID().toString());
-    postJson("/gifts/" + last + "/reverse", s, Map.of("reason", "test reversal"), null);
+    postJson(
+        "/gifts/" + last + "/reverse", s, Map.of("reason", "test reversal", "version", 0), null);
     var reopened = getJson("/obligations/" + r, s);
     Assertions.assertEquals("PARTIAL", reopened.get("state").asText());
     Assertions.assertEquals("60.00", reopened.get("remaining").asText());
@@ -561,6 +564,54 @@ class LedgerIntegrationTest {
     Assertions.assertTrue(getJson("/dashboard/trend", s).size() > 0);
     Assertions.assertEquals(
         409, postStatus("/people/" + p + "/archive?version=0", s, Map.of(), null));
+  }
+
+  @Test
+  void archivedPersonMustBeRestoredBeforeReopeningObligations() throws Exception {
+    var s = user("USER").session;
+    String p = person(s, "Archive return", "Village");
+    String date = Store.today().toString();
+    postJson("/gifts", s, gift(p, "GIVEN", "10", "USD", true), UUID.randomUUID().toString());
+    String obligation =
+        getJson("/obligations?kind=RECEIVABLE", s).get("items").get(0).get("id").asText();
+    String returned =
+        json.readTree(
+                postJson(
+                    "/obligations/" + obligation + "/returns",
+                    s,
+                    Map.of("giftDate", date, "amount", "10", "version", 0),
+                    UUID.randomUUID().toString()))
+            .get("id")
+            .asText();
+    postJson("/people/" + p + "/archive?version=0", s, Map.of(), null);
+    Assertions.assertEquals(
+        409,
+        postStatus(
+            "/gifts/" + returned + "/reverse", s, Map.of("reason", "fix", "version", 0), null));
+    Assertions.assertEquals(
+        "SETTLED", getJson("/obligations/" + obligation, s).get("state").asText());
+    postJson("/people/" + p + "/restore?version=1", s, Map.of(), null);
+    Assertions.assertEquals(
+        409,
+        postStatus(
+            "/gifts/" + returned + "/reverse", s, Map.of("reason", "fix", "version", 99), null));
+    Assertions.assertEquals(
+        400, postStatus("/gifts/" + returned + "/reverse", s, Map.of("reason", "fix"), null));
+    postJson("/gifts/" + returned + "/reverse", s, Map.of("reason", "fix", "version", 0), null);
+    Assertions.assertEquals("OPEN", getJson("/obligations/" + obligation, s).get("state").asText());
+
+    postJson(
+        "/obligations/" + obligation + "/waive", s, Map.of("reason", "waive", "version", 2), null);
+    String waiver = "";
+    for (var event : getJson("/obligations/" + obligation + "/history", s))
+      if (event.get("event").asText().equals("WAIVER")) waiver = event.get("id").asText();
+    Assertions.assertFalse(waiver.isEmpty());
+    postJson("/people/" + p + "/archive?version=2", s, Map.of(), null);
+    Assertions.assertEquals(
+        409, postStatus("/waivers/" + waiver + "/reverse", s, Map.of("reason", "fix"), null));
+    postJson("/people/" + p + "/restore?version=3", s, Map.of(), null);
+    postJson("/waivers/" + waiver + "/reverse", s, Map.of("reason", "fix"), null);
+    Assertions.assertEquals("OPEN", getJson("/obligations/" + obligation, s).get("state").asText());
   }
 
   @Test
@@ -791,7 +842,7 @@ class LedgerIntegrationTest {
     postJson(
         "/gifts/" + o.get("original_id").asText() + "/reverse",
         s,
-        Map.of("reason", "cancel"),
+        Map.of("reason", "cancel", "version", 0),
         null);
     postJson("/people/" + p + "/archive?version=0", s, Map.of(), null);
     Assertions.assertEquals(0, getJson("/people", s).get("totalElements").asInt());
@@ -1110,7 +1161,7 @@ class LedgerIntegrationTest {
     postJson(
         "/gifts/" + created.get("id").asText() + "/reverse",
         u.session,
-        Map.of("reason", "Duplicate entry"),
+        Map.of("reason", "Duplicate entry", "version", 0),
         null);
     var normal = getJson("/reports/preview?type=CASH", u.session);
     var history = getJson("/reports/preview?type=CASH&includeReversed=true", u.session);

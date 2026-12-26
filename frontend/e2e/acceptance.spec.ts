@@ -275,6 +275,16 @@ test("create a gift and record a partial return", async ({ request, page }) => {
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByText("Partial", { exact: true }).first()).toBeVisible();
+  await page.getByRole("link", { name: "View", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+  await page.getByRole("link", { name: "View", exact: true }).last().click();
+  await expect(page).toHaveURL(/\/gifts\/[0-9a-f-]+$/);
+  await page.getByRole("button", { name: "Reverse", exact: true }).click();
+  const reverse = page.getByRole("dialog", { name: "Confirm action" });
+  await reverse.getByLabel("Reason").fill("Incorrect return");
+  await reverse.getByRole("button", { name: "Confirm" }).click();
+  await expect(reverse).toBeHidden();
+  await expect(page.getByRole("button", { name: "Reverse", exact: true })).toBeHidden();
 });
 
 test("record review schedules a linked follow-up", async ({ request, page }) => {

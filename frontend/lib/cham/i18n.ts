@@ -175,6 +175,7 @@ export const errors: Record<string, string> = {
   OBLIGATION_CLOSED: "This contribution is closed. Refresh and select an open contribution.",
   ALREADY_REVERSED: "This record was already reversed. Refresh its history.",
   ARCHIVED: "This record is archived. Restore it or select an active record.",
+  RESTORE_PERSON_FIRST: "Restore the archived person before reopening this contribution.",
   RETURN_BEFORE_ORIGINAL: "The return date cannot be before the original gift date.",
   REVERSE_WAIVER_FIRST: "Reverse the waiver before changing this contribution.",
   IDEMPOTENCY_CONFLICT:
@@ -204,6 +205,8 @@ export const errors: Record<string, string> = {
   DEPENDENT_RETURNS: "Reverse dependent returns first.",
 };
 Object.assign(km, {
+  "Restore the archived person before reopening this contribution.":
+    "សូមស្តារឈ្មោះដែលបានទុកជាបណ្ណសារមុនបើកចំណងដៃនេះឡើងវិញ។",
   "This contribution is closed. Refresh and select an open contribution.":
     "ចំណងដៃនេះបានបិទ។ សូមផ្ទុកឡើងវិញ ហើយជ្រើសចំណងដៃដែលនៅបើក។",
   "This record was already reversed. Refresh its history.":

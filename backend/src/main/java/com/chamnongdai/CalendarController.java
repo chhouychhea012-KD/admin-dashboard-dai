@@ -179,11 +179,13 @@ public class CalendarController {
         || n.status == null
         || !Set.of("OPEN", "COMPLETED", "CANCELLED").contains(n.status))
       throw Problem.bad("INVALID_INPUT");
+    s.lock("person-archive:" + owner + ":" + n.personId);
     var person = s.person(n.personId);
     if (!Objects.equals(previous.get("person_id"), n.personId)) s.active(person);
     LocalDate wedding = n.weddingDate;
     if (n.ceremonyId != null) {
       s.identity.require("CEREMONY_READ");
+      s.lock("ceremony-archive:" + owner + ":" + n.ceremonyId);
       var ceremony = s.ceremony(n.ceremonyId);
       if (!Objects.equals(previous.get("ceremony_id"), n.ceremonyId)) s.active(ceremony);
       wedding = LocalDate.parse(ceremony.get("ceremony_date").toString());

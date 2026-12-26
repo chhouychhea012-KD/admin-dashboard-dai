@@ -117,7 +117,7 @@ export function GiftActions({ row, onChanged }: { row: Row; onChanged: () => voi
   async function reverse() {
     setBusy(true);
     try {
-      await send("/gifts/" + row.id + "/reverse", { reason });
+      await send("/gifts/" + row.id + "/reverse", { reason, version: row.version });
       toast.success(t("Saved"));
       close();
       onChanged();
